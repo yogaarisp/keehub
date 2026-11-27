@@ -253,6 +253,12 @@ class CatalogSeeder extends Seeder
     'name' => 'PC Cooler',
     'slug' => 'pc-cooler',
   ),
+  21 => 
+  array (
+    'id' => 22,
+    'name' => 'Ruijie Reyee',
+    'slug' => 'ruijie-reyee',
+  ),
 );
 
         foreach ($brands as $b) {
@@ -2610,6 +2616,40 @@ Kompatibilitas Motherboard:
     'images' => 
     array (
       0 => array ('path' => 'products/pccooler-da240-black-argb.jpg', 'is_primary' => true, 'sort_order' => 0),
+    ),
+  ),
+  44 => 
+  array (
+    'attributes' => 
+    array (
+      'sku' => 'NET-RUIJIE-EW1200GPRO',
+      'name' => 'Ruijie Reyee RG-EW1200G PRO 1300M Dual-Band Gigabit Wireless Router',
+      'slug' => 'ruijie-reyee-rg-ew1200g-pro-1300m-dual-band-gigabit-wireless-router',
+      'category_id' => 13,
+      'brand_id' => 22,
+      'variant_group' => NULL,
+      'variant_label' => 'AC1300 Dual-Band',
+      'variant_type' => 'Tipe',
+      'description' => 'Router wireless Gigabit dual-band Ruijie Reyee RG-EW1200G PRO (Wi-Fi 5 AC1300) dengan total kecepatan hingga 1267 Mbps (400 Mbps @ 2.4 GHz + 867 Mbps @ 5 GHz). Dilengkapi 6 antena eksternal 6 dBi dengan penguat sinyal FEM, 4 port Full Gigabit (1 WAN + 3 LAN), dukungan Reyee Mesh, kapasitas hingga 96 perangkat, serta manajemen mudah melalui aplikasi Ruijie Cloud / Reyee Router.',
+      'cost_price' => 658000,
+      'price' => 685000,
+      'warranty' => 'Garansi Resmi Ruijie Indonesia 3 Tahun',
+      'is_active' => true,
+    ),
+    'stock' => 5,
+    'min_stock' => 1,
+    'specs' => 
+    array (
+      0 => array ('key' => 'Wi-Fi Standard', 'value' => 'Wi-Fi 5 (IEEE 802.11ac Wave 2)'),
+      1 => array ('key' => 'Kecepatan Maksimal', 'value' => '1267 Mbps (2.4 GHz: 400 Mbps, 5 GHz: 867 Mbps)'),
+      2 => array ('key' => 'Antena', 'value' => '6x Antena Eksternal Omnidirectional (6 dBi, High-Power FEM)'),
+      3 => array ('key' => 'Port Jaringan', 'value' => '1x 10/100/1000 Mbps WAN + 3x 10/100/1000 Mbps LAN (Full Gigabit)'),
+      4 => array ('key' => 'Kapasitas & Mesh', 'value' => 'Hingga 96 Perangkat Bersamaan, Mendukung Reyee Mesh'),
+      5 => array ('key' => 'Manajemen & Fitur', 'value' => 'Reyee Router App / Ruijie Cloud, MU-MIMO, Beamforming, Parental Control'),
+    ),
+    'images' => 
+    array (
+      0 => array ('path' => 'products/ruijie-reyee-rg-ew1200g-pro.png', 'is_primary' => true, 'sort_order' => 0),
     ),
   ),
 );
