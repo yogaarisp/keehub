@@ -4,7 +4,10 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\OrderResource\Pages;
 use App\Models\Order;
+use App\Models\Payment;
 use App\Models\Product;
+use App\Services\PaymentService;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Grid;
 use Filament\Forms\Components\Group;
 use Filament\Forms\Components\Placeholder;
@@ -16,6 +19,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
 use Filament\Forms\Get;
 use Filament\Forms\Set;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables\Actions\Action;
 use Filament\Tables\Actions\ActionGroup;
@@ -24,6 +28,7 @@ use Filament\Tables\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\HtmlString;
 
 class OrderResource extends Resource
@@ -77,6 +82,94 @@ class OrderResource extends Resource
             'product_service' => 'Produk & Servis',
             default => ucfirst(str_replace('_', ' ', (string) $state)),
         };
+    }
+
+    public static function paymentStatusLabel(?string $state): string
+    {
+        return match ($state) {
+            'unpaid' => 'Belum Lunas',
+            'partial' => 'Sebagian',
+            'paid' => 'Lunas',
+            'refunded' => 'Refund',
+            'void' => 'Void',
+            default => 'Belum Ada Invoice',
+        };
+    }
+
+    public static function paymentStatusColor(?string $state): string
+    {
+        return match ($state) {
+            'unpaid' => 'danger',
+            'partial' => 'warning',
+            'paid' => 'success',
+            'refunded' => 'info',
+            default => 'gray',
+        };
+    }
+
+    public static function canRecordPayment(Order $record): bool
+    {
+        return $record->invoice !== null
+            && in_array($record->invoice->status, ['unpaid', 'partial'], true)
+            && $record->invoice->remainingAmount() > 0;
+    }
+
+    public static function paymentFormSchema(Order $record): array
+    {
+        $remaining = $record->invoice?->remainingAmount() ?? 0;
+
+        return [
+            Select::make('method')
+                ->label('Metode Pembayaran')
+                ->options(collect(Payment::METHODS)->mapWithKeys(fn (string $m): array => [$m => PaymentResource::methodLabel($m)]))
+                ->default('transfer')
+                ->required(),
+            TextInput::make('amount')
+                ->label('Nominal Pembayaran')
+                ->numeric()
+                ->prefix('Rp')
+                ->default($remaining)
+                ->minValue(1)
+                ->maxValue($remaining)
+                ->required(),
+            DatePicker::make('paid_at')
+                ->label('Tanggal Bayar')
+                ->default(today())
+                ->required(),
+            TextInput::make('reference')
+                ->label('No. Referensi / Bukti (Opsional)')
+                ->placeholder('Contoh: TRF-BCA-123456'),
+            Textarea::make('notes')
+                ->label('Catatan (Opsional)')
+                ->rows(2),
+        ];
+    }
+
+    public static function handleRecordPayment(Order $record, array $data): void
+    {
+        $invoice = $record->invoice;
+        if (! $invoice) {
+            Notification::make()->title('Invoice belum tersedia')->danger()->send();
+
+            return;
+        }
+
+        PaymentService::record(
+            $invoice,
+            $data['method'],
+            (int) $data['amount'],
+            $data['paid_at'],
+            $data['reference'] ?? null,
+            $data['notes'] ?? null,
+            auth()->id(),
+        );
+
+        $invoice->refresh();
+        Notification::make()
+            ->title('Pembayaran dicatat')
+            ->body('Status invoice '.$invoice->code.': '.static::paymentStatusLabel($invoice->status))
+            ->success()
+            ->send();
     }
 
     public static function form(Form $form): Form
@@ -318,6 +411,15 @@ class OrderResource extends Resource
                     ->formatStateUsing(fn (string $state): string => static::statusLabel($state))
                     ->description(fn (Order $record): string => 'Rp '.number_format((int) $record->total, 0, ',', '.')),
 
+                TextColumn::make('invoice.status')
+                    ->label('Pembayaran')
+                    ->badge()
+                    ->color(fn (?string $state): string => static::paymentStatusColor($state))
+                    ->formatStateUsing(fn (?string $state): string => static::paymentStatusLabel($state))
+                    ->description(fn (Order $record): ?string => $record->invoice?->status === 'partial'
+                        ? 'Terbayar Rp '.number_format((int) $record->invoice->paid_amount, 0, ',', '.')
+                        : null),
+
                 TextColumn::make('type')
                     ->label('Tipe')
                     ->badge()
@@ -342,12 +444,30 @@ class OrderResource extends Resource
                 SelectFilter::make('status')
                     ->label('Filter Status')
                     ->options(collect(Order::STATUSES)->mapWithKeys(fn (string $s): array => [$s => static::statusLabel($s)])),
+                SelectFilter::make('payment_status')
+                    ->label('Status Pembayaran')
+                    ->options([
+                        'unpaid' => 'Belum Lunas',
+                        'partial' => 'Sebagian',
+                        'paid' => 'Lunas',
+                    ])
+                    ->query(fn (Builder $query, array $data): Builder => filled($data['value'] ?? null)
+                        ? $query->whereHas('invoice', fn (Builder $q) => $q->where('status', $data['value']))
+                        : $query),
                 SelectFilter::make('type')
                     ->label('Tipe Pesanan')
                     ->options(collect(Order::TYPES)->mapWithKeys(fn (string $t): array => [$t => static::typeLabel($t)])),
             ])
             ->actions([
                 ActionGroup::make([
+                    Action::make('record_payment')
+                        ->label('Catat Pembayaran')
+                        ->icon('heroicon-o-banknotes')
+                        ->color('success')
+                        ->modalHeading(fn (Order $record): string => 'Catat Pembayaran — '.$record->code)
+                        ->form(fn (Order $record): array => static::paymentFormSchema($record))
+                        ->action(fn (Order $record, array $data) => static::handleRecordPayment($record, $data))
+                        ->visible(fn (Order $record): bool => static::canRecordPayment($record)),
                     ViewAction::make(),
                     EditAction::make(),
                     Action::make('thermal_receipt')

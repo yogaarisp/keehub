@@ -64,12 +64,19 @@ class ViewOrder extends ViewRecord
                         ->color('warning')
                         ->copyable(),
 
+                    TextEntry::make('invoice.status')
+                        ->label('Status Pembayaran')
+                        ->placeholder('Belum ada')
+                        ->badge()
+                        ->color(fn (?string $state): string => OrderResource::paymentStatusColor($state))
+                        ->formatStateUsing(fn (?string $state): string => OrderResource::paymentStatusLabel($state)),
+
                     TextEntry::make('created_at')
                         ->label('Tanggal Pesanan')
                         ->dateTime('d M Y, H:i')
                         ->icon('heroicon-m-calendar'),
                 ])
-                ->columns(['default' => 2, 'sm' => 2, 'lg' => 4]),
+                ->columns(['default' => 2, 'sm' => 2, 'lg' => 5]),
 
             Grid::make(['default' => 1, 'lg' => 12])->schema([
                 Group::make([
@@ -242,6 +249,15 @@ class ViewOrder extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('record_payment')
+                ->label('Catat Pembayaran')
+                ->icon('heroicon-m-banknotes')
+                ->color('success')
+                ->modalHeading(fn (): string => 'Catat Pembayaran — '.$this->getRecord()->code)
+                ->form(fn (): array => OrderResource::paymentFormSchema($this->getRecord()))
+                ->action(fn (array $data) => OrderResource::handleRecordPayment($this->getRecord(), $data))
+                ->visible(fn (): bool => OrderResource::canRecordPayment($this->getRecord())),
+
             Action::make('advance_status')
                 ->label('Ubah Status')
                 ->icon('heroicon-m-arrow-path')
