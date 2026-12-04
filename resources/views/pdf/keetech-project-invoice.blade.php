@@ -256,7 +256,7 @@
                     <div class="brand-tagline">Software Engineering • Web & Mobile Apps • IT Solutions</div>
                     <div class="brand-contact">
                         Jl. Pudaksari V Bumirejo, Semarang • WhatsApp / Telp: {{ \App\Models\Setting::get('whatsapp_number', '0857-9941-0169') }}<br>
-                        Email: billing@keetech.id • Website: https://keetech.id
+                        Email: kotak.melbu@gmail.com • Website: https://keetech.my.id
                     </div>
                 </td>
                 <td class="doc-title" style="width: 42%;">

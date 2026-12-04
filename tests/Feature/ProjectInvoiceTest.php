@@ -121,4 +121,22 @@ class ProjectInvoiceTest extends TestCase
         $this->assertStringNotContainsString('KeeHub', $rendered);
         $this->assertStringNotContainsString('keehub', $rendered);
     }
+
+    public function test_admin_can_render_project_invoices_pages(): void
+    {
+        $admin = $this->createAdmin();
+        $invoice = $this->createProjectInvoice();
+
+        $this->actingAs($admin)
+            ->get('/admin/project-invoices')
+            ->assertOk();
+
+        $this->actingAs($admin)
+            ->get('/admin/project-invoices/create')
+            ->assertOk();
+
+        $this->actingAs($admin)
+            ->get('/admin/project-invoices/'.$invoice->id.'/edit')
+            ->assertOk();
+    }
 }

@@ -20,7 +20,6 @@ use Filament\Forms\Get;
 use Filament\Forms\Set;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
-use Filament\Tables;
 use Filament\Tables\Actions\Action;
 use Filament\Tables\Actions\ActionGroup;
 use Filament\Tables\Actions\DeleteAction;
@@ -96,7 +95,7 @@ class ProjectInvoiceResource extends Resource
                                     ->columnSpan(['default' => 1, 'sm' => 2]),
                             ]),
 
-                            Grid::make(['default' => 1, 'sm' => 3])->schema([
+                            Grid::make(['default' => 1, 'sm' => 2, 'xl' => 3])->schema([
                                 Select::make('customer_id')
                                     ->label('Pilih Klien Terdaftar (Opsional)')
                                     ->options(fn () => Customer::pluck('name', 'id'))
@@ -110,7 +109,8 @@ class ProjectInvoiceResource extends Resource
                                             $set('client_email', $customer->email);
                                         }
                                     })
-                                    ->placeholder('Pilih dari kontak klien...'),
+                                    ->placeholder('Pilih dari kontak klien...')
+                                    ->columnSpan(['default' => 1, 'sm' => 2, 'xl' => 1]),
 
                                 TextInput::make('client_name')
                                     ->label('Nama Klien / PIC')
@@ -137,7 +137,7 @@ class ProjectInvoiceResource extends Resource
                                     ->label('Alamat Klien / Kantor')
                                     ->placeholder('Alamat domisili atau kantor instansi...')
                                     ->rows(2)
-                                    ->columnSpan(['default' => 1, 'sm' => 3]),
+                                    ->columnSpanFull(),
                             ]),
                         ]),
 
@@ -154,13 +154,13 @@ class ProjectInvoiceResource extends Resource
                                             ->label('Nama Item / Modul Fitur')
                                             ->placeholder('Contoh: Frontend Responsive & Integrasi Payment Gateway')
                                             ->required()
-                                            ->columnSpan(['default' => 1, 'sm' => 12]),
+                                            ->columnSpanFull(),
 
                                         Textarea::make('description')
                                             ->label('Rincian / Scope Pekerjaan (Opsional)')
                                             ->placeholder('Rincian fitur: Halaman Katalog, Keranjang Belanja, Integrasi Midtrans, Notifikasi WhatsApp...')
                                             ->rows(2)
-                                            ->columnSpan(['default' => 1, 'sm' => 12]),
+                                            ->columnSpanFull(),
 
                                         TextInput::make('quantity')
                                             ->label('Qty')
@@ -174,14 +174,14 @@ class ProjectInvoiceResource extends Resource
                                                 $price = max(0, (int) ($get('price') ?? 0));
                                                 $set('total', $qty * $price);
                                             })
-                                            ->columnSpan(['default' => 1, 'sm' => 2]),
+                                            ->columnSpan(['default' => 1, 'sm' => 4, 'md' => 2]),
 
                                         TextInput::make('unit')
                                             ->label('Satuan')
                                             ->default('Paket')
                                             ->placeholder('Paket/Bulan/Modul')
                                             ->required()
-                                            ->columnSpan(['default' => 1, 'sm' => 3]),
+                                            ->columnSpan(['default' => 1, 'sm' => 8, 'md' => 3]),
 
                                         TextInput::make('price')
                                             ->label('Harga Satuan')
@@ -195,7 +195,7 @@ class ProjectInvoiceResource extends Resource
                                                 $price = max(0, (int) ($get('price') ?? 0));
                                                 $set('total', $qty * $price);
                                             })
-                                            ->columnSpan(['default' => 1, 'sm' => 4]),
+                                            ->columnSpan(['default' => 1, 'sm' => 6, 'md' => 4]),
 
                                         TextInput::make('total')
                                             ->label('Total')
@@ -203,7 +203,7 @@ class ProjectInvoiceResource extends Resource
                                             ->prefix('Rp')
                                             ->dehydrated()
                                             ->readOnly()
-                                            ->columnSpan(['default' => 1, 'sm' => 3]),
+                                            ->columnSpan(['default' => 1, 'sm' => 6, 'md' => 3]),
                                     ]),
                                 ])
                                 ->defaultItems(1)
@@ -216,7 +216,7 @@ class ProjectInvoiceResource extends Resource
                         ->icon('heroicon-o-shield-check')
                         ->collapsed()
                         ->schema([
-                            Grid::make(['default' => 1, 'sm' => 2])->schema([
+                            Grid::make(['default' => 1, 'md' => 2])->schema([
                                 Textarea::make('terms')
                                     ->label('Syarat & Ketentuan Project')
                                     ->rows(4)
@@ -228,7 +228,7 @@ class ProjectInvoiceResource extends Resource
                                     ->placeholder('Contoh: Termasuk maintenance cloud hosting & domain selama 1 tahun pertama.'),
                             ]),
 
-                            Grid::make(['default' => 1, 'sm' => 3])->schema([
+                            Grid::make(['default' => 1, 'sm' => 2, 'md' => 3])->schema([
                                 TextInput::make('bank_name')
                                     ->label('Bank')
                                     ->default(fn () => Setting::get('bank_name', 'BCA')),
@@ -239,7 +239,8 @@ class ProjectInvoiceResource extends Resource
 
                                 TextInput::make('bank_account_holder')
                                     ->label('Atas Nama')
-                                    ->default(fn () => Setting::get('bank_account_holder', 'PT Keetech Solusi Indonesia')),
+                                    ->default(fn () => Setting::get('bank_account_holder', 'PT Keetech Solusi Indonesia'))
+                                    ->columnSpan(['default' => 1, 'sm' => 2, 'md' => 1]),
                             ]),
 
                             TextInput::make('signer_name')
@@ -260,7 +261,7 @@ class ProjectInvoiceResource extends Resource
                                 ->readOnly()
                                 ->dehydrated(),
 
-                            Grid::make(2)->schema([
+                            Grid::make(['default' => 1, 'sm' => 2, 'lg' => 1, 'xl' => 2])->schema([
                                 DatePicker::make('invoice_date')
                                     ->label('Tgl Invoice')
                                     ->default(today())
@@ -282,30 +283,32 @@ class ProjectInvoiceResource extends Resource
                     Section::make('Ringkasan Finansial')
                         ->icon('heroicon-o-calculator')
                         ->schema([
-                            TextInput::make('discount')
-                                ->label('Potongan Diskon')
-                                ->numeric()
-                                ->prefix('Rp')
-                                ->default(0)
-                                ->minValue(0)
-                                ->live(debounce: 350),
+                            Grid::make(['default' => 1, 'sm' => 3, 'lg' => 1])->schema([
+                                TextInput::make('discount')
+                                    ->label('Potongan Diskon')
+                                    ->numeric()
+                                    ->prefix('Rp')
+                                    ->default(0)
+                                    ->minValue(0)
+                                    ->live(debounce: 350),
 
-                            TextInput::make('tax')
-                                ->label('PPN / Pajak (Opsional)')
-                                ->numeric()
-                                ->prefix('Rp')
-                                ->default(0)
-                                ->minValue(0)
-                                ->live(debounce: 350),
+                                TextInput::make('tax')
+                                    ->label('PPN / Pajak (Opsional)')
+                                    ->numeric()
+                                    ->prefix('Rp')
+                                    ->default(0)
+                                    ->minValue(0)
+                                    ->live(debounce: 350),
 
-                            TextInput::make('paid_amount')
-                                ->label('Nominal Sudah Dibayar (DP / Titipan)')
-                                ->numeric()
-                                ->prefix('Rp')
-                                ->default(0)
-                                ->minValue(0)
-                                ->live(debounce: 350)
-                                ->helperText('Isi jika klien sudah melakukan DP / pembayaran sebagian.'),
+                                TextInput::make('paid_amount')
+                                    ->label('Nominal Sudah Dibayar (DP / Titipan)')
+                                    ->numeric()
+                                    ->prefix('Rp')
+                                    ->default(0)
+                                    ->minValue(0)
+                                    ->live(debounce: 350)
+                                    ->helperText('Isi jika klien sudah melakukan DP / pembayaran sebagian.'),
+                            ]),
 
                             Placeholder::make('financial_breakdown')
                                 ->label('Kalkulasi Live')
@@ -371,55 +374,67 @@ class ProjectInvoiceResource extends Resource
                     ->sortable()
                     ->copyable()
                     ->weight('bold')
-                    ->color('primary'),
+                    ->color('primary')
+                    ->description(fn (ProjectInvoice $record): string => $record->project_name.' • '.$record->client_name.($record->client_company ? ' ('.$record->client_company.')' : ''))
+                    ->wrap(),
 
                 TextColumn::make('project_name')
                     ->label('Project / Layanan')
                     ->searchable()
                     ->weight('semibold')
                     ->description(fn (ProjectInvoice $record): string => $record->projectTypeLabel())
+                    ->visibleFrom('md')
                     ->wrap(),
 
                 TextColumn::make('client_name')
                     ->label('Klien')
                     ->searchable()
                     ->description(fn (ProjectInvoice $record): ?string => $record->client_company)
+                    ->visibleFrom('md')
                     ->wrap(),
 
                 TextColumn::make('payment_term')
                     ->label('Termin')
                     ->badge()
                     ->color('info')
-                    ->formatStateUsing(fn (ProjectInvoice $record): string => $record->paymentTermLabel()),
+                    ->formatStateUsing(fn (ProjectInvoice $record): string => $record->paymentTermLabel())
+                    ->visibleFrom('lg'),
 
                 TextColumn::make('total')
                     ->label('Total Tagihan')
                     ->money('IDR')
                     ->sortable()
-                    ->weight('bold'),
+                    ->weight('bold')
+                    ->alignEnd()
+                    ->visibleFrom('md'),
 
                 TextColumn::make('paid_amount')
                     ->label('Dibayar')
                     ->money('IDR')
-                    ->color(fn (ProjectInvoice $record): string => $record->paid_amount > 0 ? 'success' : 'gray'),
+                    ->alignEnd()
+                    ->color(fn (ProjectInvoice $record): string => $record->paid_amount > 0 ? 'success' : 'gray')
+                    ->visibleFrom('xl'),
 
                 TextColumn::make('status')
                     ->label('Status')
                     ->badge()
                     ->color(fn (ProjectInvoice $record): string => $record->statusColor())
-                    ->formatStateUsing(fn (string $state): string => ProjectInvoice::STATUSES[$state] ?? ucfirst($state)),
+                    ->formatStateUsing(fn (string $state): string => ProjectInvoice::STATUSES[$state] ?? ucfirst($state))
+                    ->description(fn (ProjectInvoice $record): string => 'Rp '.number_format($record->total, 0, ',', '.')),
 
                 TextColumn::make('invoice_date')
                     ->label('Tgl Invoice')
                     ->date('d M Y')
                     ->sortable()
+                    ->visibleFrom('lg')
                     ->toggleable(),
 
                 TextColumn::make('due_date')
                     ->label('Jatuh Tempo')
                     ->date('d M Y')
                     ->sortable()
-                    ->toggleable(),
+                    ->visibleFrom('xl')
+                    ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->defaultSort('created_at', 'desc')
             ->filters([
@@ -501,11 +516,7 @@ class ProjectInvoiceResource extends Resource
                     DeleteAction::make(),
                 ]),
             ])
-            ->bulkActions([
-                Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make(),
-                ]),
-            ]);
+            ->bulkActions([]);
     }
 
     public static function getRelations(): array
