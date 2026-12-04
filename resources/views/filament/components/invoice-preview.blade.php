@@ -6,7 +6,7 @@
     $storeEmail = \App\Models\Setting::get('store_email', 'billing@keetech.id');
     $bankName = \App\Models\Setting::get('bank_name', 'BCA');
     $bankAcc = \App\Models\Setting::get('bank_account_number', '123-456-7890');
-    $bankHolder = \App\Models\Setting::get('bank_account_holder', 'PT Keetech Solusi Indonesia');
+    $bankHolder = \App\Models\Setting::get('bank_account_holder', 'KEETECH IT SOLUTION');
 
     $defaultBrand = 'KEETECH • KEEHUB';
     $defaultTagline = 'IT Solutions & PC Hardware Specialist';

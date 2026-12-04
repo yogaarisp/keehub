@@ -392,8 +392,8 @@
     @else
         <div class="payment-box">
             <strong>Instruksi Pembayaran Bank Transfer:</strong><br>
-            BCA: <strong>123-456-7890</strong> a/n PT Keetech Solusi Indonesia<br>
-            Mandiri: <strong>137-000-123-4567</strong> a/n PT Keetech Solusi Indonesia<br>
+            BCA: <strong>123-456-7890</strong> a/n KEETECH IT SOLUTION<br>
+            Mandiri: <strong>137-000-123-4567</strong> a/n KEETECH IT SOLUTION<br>
             <em>*Mohon cantumkan No. Invoice ({{ $service->invoice_number ?: $service->code }}) pada berita transfer.</em>
         </div>
     @endif

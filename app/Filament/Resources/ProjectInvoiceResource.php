@@ -239,7 +239,7 @@ class ProjectInvoiceResource extends Resource
 
                                 TextInput::make('bank_account_holder')
                                     ->label('Atas Nama')
-                                    ->default(fn () => Setting::get('bank_account_holder', 'PT Keetech Solusi Indonesia'))
+                                    ->default(fn () => Setting::get('bank_account_holder', 'KEETECH IT SOLUTION'))
                                     ->columnSpan(['default' => 1, 'sm' => 2, 'md' => 1]),
                             ]),
 
@@ -477,7 +477,7 @@ class ProjectInvoiceResource extends Resource
 
                             $publicUrl = route('project-invoice.public.pdf', $record);
                             $msg = "Halo Bpk/Ibu *{$record->client_name}*,\n\n"
-                                ."Berikut kami sampaikan tagihan resmi untuk project *{$record->project_name}* dari PT Keetech Solusi Indonesia:\n\n"
+                                ."Berikut kami sampaikan tagihan resmi untuk project *{$record->project_name}* dari KEETECH IT SOLUTION:\n\n"
                                 ."📄 *No. Invoice:* {$record->code}\n"
                                 ."📌 *Termin:* {$record->paymentTermLabel()}\n"
                                 .'💰 *Total Tagihan:* Rp '.number_format($record->total, 0, ',', '.')."\n"
@@ -486,7 +486,7 @@ class ProjectInvoiceResource extends Resource
                                 ."Bank Transfer:\n"
                                 ."*{$record->bank_name}*: `{$record->bank_account_number}` a/n {$record->bank_account_holder}\n\n"
                                 ."Dokumen PDF dapat diakses melalui:\n{$publicUrl}\n\n"
-                                ."Terima kasih atas kerja samanya.\n*PT Keetech Solusi Indonesia*";
+                                ."Terima kasih atas kerja samanya.\n*KEETECH IT SOLUTION*";
 
                             return 'https://api.whatsapp.com/send?phone='.$phone.'&text='.urlencode($msg);
                         })

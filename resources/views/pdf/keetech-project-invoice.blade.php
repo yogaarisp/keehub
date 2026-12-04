@@ -252,7 +252,7 @@
             <tr>
                 <td style="width: 58%; vertical-align: top;">
                     <div class="brand-title">KEE<span>TECH</span></div>
-                    <div class="brand-company">PT KEETECH SOLUSI INDONESIA</div>
+                    <div class="brand-company">KEETECH IT SOLUTION</div>
                     <div class="brand-tagline">Software Engineering • Web & Mobile Apps • IT Solutions</div>
                     <div class="brand-contact">
                         Jl. Pudaksari V Bumirejo, Semarang • WhatsApp / Telp: {{ \App\Models\Setting::get('whatsapp_number', '0857-9941-0169') }}<br>
@@ -383,7 +383,7 @@
                     <strong>Instruksi Pembayaran Bank Transfer (Keetech):</strong><br>
                     Bank: <strong>{{ $invoice->bank_name ?: \App\Models\Setting::get('bank_name', 'BCA') }}</strong><br>
                     No. Rekening: <strong>{{ $invoice->bank_account_number ?: \App\Models\Setting::get('bank_account_number', '8030808861') }}</strong><br>
-                    Atas Nama: <strong>{{ $invoice->bank_account_holder ?: \App\Models\Setting::get('bank_account_holder', 'PT Keetech Solusi Indonesia') }}</strong><br>
+                    Atas Nama: <strong>{{ $invoice->bank_account_holder ?: \App\Models\Setting::get('bank_account_holder', 'KEETECH IT SOLUTION') }}</strong><br>
                     <span style="font-size: 8px; color: #64748b;">*Mohon cantumkan nomor invoice ({{ $invoice->code }}) pada berita transfer.</span>
                 </div>
 
@@ -451,7 +451,7 @@
         <tr>
             <td>
                 <div>Hormat kami,</div>
-                <div style="font-size: 9px; color: #64748b; margin-top: 1px;">PT KEETECH SOLUSI INDONESIA</div>
+                <div style="font-size: 9px; color: #64748b; margin-top: 1px;">KEETECH IT SOLUTION</div>
                 <div class="sig-line"></div>
                 <strong>{{ $invoice->signer_name ?: 'Keetech Finance & Billing' }}</strong>
             </td>
@@ -469,7 +469,7 @@
 
     <!-- FOOTER RESMI KEETECH -->
     <div class="footer">
-        PT KEETECH SOLUSI INDONESIA &bull; Software House, Web Development & IT Cloud Solutions &bull; Invoice ini dibuat secara resmi oleh sistem Keetech
+        KEETECH IT SOLUTION &bull; Software House, Web Development & IT Cloud Solutions &bull; Invoice ini dibuat secara resmi oleh sistem Keetech
     </div>
 </body>
 </html>

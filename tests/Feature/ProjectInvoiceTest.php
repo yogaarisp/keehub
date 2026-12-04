@@ -40,7 +40,7 @@ class ProjectInvoiceTest extends TestCase
             'status' => 'partial',
             'bank_name' => 'BCA',
             'bank_account_number' => '8030808861',
-            'bank_account_holder' => 'PT Keetech Solusi Indonesia',
+            'bank_account_holder' => 'KEETECH IT SOLUTION',
             'signer_name' => 'Keetech Finance & Billing',
         ]);
 
@@ -115,7 +115,7 @@ class ProjectInvoiceTest extends TestCase
         $rendered = view('pdf.keetech-project-invoice', ['invoice' => $invoice])->render();
 
         $this->assertStringContainsString('KEETECH', $rendered);
-        $this->assertStringContainsString('PT KEETECH SOLUSI INDONESIA', $rendered);
+        $this->assertStringContainsString('KEETECH IT SOLUTION', $rendered);
         $this->assertStringContainsString('PT Surya Kencana Abadi', $rendered);
         $this->assertStringContainsString('DP 50% di awal sebelum development', $rendered);
         $this->assertStringNotContainsString('KeeHub', $rendered);

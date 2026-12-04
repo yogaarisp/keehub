@@ -311,7 +311,7 @@ class ManageSettings extends Page implements HasForms
                                                 Textarea::make('invoice_payment_instructions')
                                                     ->label('Instruksi Pembayaran / Rekening Bank')
                                                     ->rows(3)
-                                                    ->placeholder("Instruksi Pembayaran Bank Transfer:\nBCA: 123-456-7890 a/n PT Keetech Solusi Indonesia\nMandiri: 137-000-123-4567 a/n PT Keetech Solusi Indonesia")
+                                                    ->placeholder("Instruksi Pembayaran Bank Transfer:\nBCA: 123-456-7890 a/n KEETECH IT SOLUTION\nMandiri: 137-000-123-4567 a/n KEETECH IT SOLUTION")
                                                     ->helperText('Teks instruksi rekening transfer bank di Invoice Servis. Kosongkan untuk memakai data rekening di tab Operasional.')
                                                     ->live(debounce: 300),
 
