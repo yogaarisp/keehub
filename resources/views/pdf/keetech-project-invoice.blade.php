@@ -5,145 +5,218 @@
     <title>Invoice Project - {{ $invoice->code }}</title>
     <style>
         @page {
-            margin: 24px 30px;
+            margin: 28px 34px;
         }
         body {
             font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
             color: #1e293b;
-            font-size: 10.5px;
-            line-height: 1.45;
+            font-size: 10px;
+            line-height: 1.5;
             margin: 0;
             padding: 0;
+            background-color: #ffffff;
         }
-        .header {
-            width: 100%;
-            border-bottom: 2.5px solid #0284c7;
-            padding-bottom: 12px;
-            margin-bottom: 14px;
+
+        /* Top Brand Accent */
+        .top-accent {
+            height: 4px;
+            background-color: #0284c7;
+            margin-bottom: 18px;
+            border-radius: 2px;
         }
-        .header table {
+
+        /* Header */
+        .header-table {
             width: 100%;
             border-collapse: collapse;
+            margin-bottom: 18px;
         }
-        .brand-title {
+        .brand-mark {
             font-size: 24px;
             font-weight: 900;
             color: #0f172a;
             letter-spacing: 1.5px;
-            margin: 0;
             line-height: 1;
         }
-        .brand-title span {
+        .brand-mark span {
             color: #0284c7;
         }
         .brand-company {
-            font-size: 10.5px;
+            font-size: 9.5px;
             font-weight: 700;
             color: #334155;
-            margin-top: 3px;
+            letter-spacing: 0.8px;
+            margin-top: 4px;
+            text-transform: uppercase;
         }
         .brand-tagline {
-            font-size: 9px;
+            font-size: 8.5px;
             color: #0284c7;
             font-weight: 600;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
             margin-top: 1px;
         }
         .brand-contact {
             font-size: 8.5px;
             color: #64748b;
-            margin-top: 5px;
-            line-height: 1.35;
+            margin-top: 6px;
+            line-height: 1.45;
         }
-        .doc-title {
+
+        .doc-meta {
             text-align: right;
             vertical-align: top;
         }
-        .doc-title h1 {
+        .doc-label {
+            font-size: 9px;
+            font-weight: 700;
+            color: #64748b;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+        .doc-title {
             font-size: 22px;
-            margin: 0;
-            color: #0f172a;
-            letter-spacing: 1.5px;
             font-weight: 900;
+            color: #0f172a;
+            letter-spacing: 1px;
+            margin: 2px 0 0 0;
+            line-height: 1.1;
         }
         .doc-code {
-            font-size: 12px;
-            font-weight: 800;
+            font-size: 11.5px;
+            font-weight: 700;
             color: #0284c7;
-            margin-top: 2px;
+            margin-top: 3px;
         }
         .badge-status {
             display: inline-block;
-            padding: 2px 8px;
-            border-radius: 4px;
-            font-size: 9px;
+            padding: 3px 10px;
+            border-radius: 99px;
+            font-size: 8.5px;
             font-weight: 800;
             text-transform: uppercase;
-            margin-top: 4px;
-            letter-spacing: 0.5px;
+            margin-top: 6px;
+            letter-spacing: 0.6px;
         }
-        .status-paid { background: #dcfce7; color: #15803d; border: 1px solid #86efac; }
-        .status-unpaid { background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; }
-        .status-partial { background: #fef3c7; color: #b45309; border: 1px solid #fcd34d; }
-        .status-draft { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+        .status-paid { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+        .status-unpaid { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+        .status-partial { background: #fffbeb; color: #b45309; border: 1px solid #fde68a; }
+        .status-draft { background: #f8fafc; color: #475569; border: 1px solid #e2e8f0; }
         .status-cancelled { background: #f3f4f6; color: #6b7280; border: 1px solid #d1d5db; }
 
-        .info-grid {
+        /* Quick Date Strip */
+        .meta-strip {
             width: 100%;
             border-collapse: collapse;
-            margin-bottom: 14px;
-        }
-        .info-card {
+            margin-bottom: 16px;
             background: #f8fafc;
             border: 1px solid #e2e8f0;
             border-radius: 6px;
-            padding: 10px 12px;
+        }
+        .meta-strip td {
+            padding: 8px 12px;
+            border-right: 1px solid #e2e8f0;
             vertical-align: top;
         }
-        .info-card h4 {
-            margin: 0 0 6px 0;
-            font-size: 10px;
-            text-transform: uppercase;
-            letter-spacing: 0.8px;
-            color: #0284c7;
-            border-bottom: 1px solid #e2e8f0;
-            padding-bottom: 4px;
+        .meta-strip td:last-child {
+            border-right: none;
         }
-        .info-table {
+        .meta-strip-lbl {
+            font-size: 7.5px;
+            text-transform: uppercase;
+            letter-spacing: 0.7px;
+            color: #64748b;
+            font-weight: 700;
+            margin-bottom: 2px;
+        }
+        .meta-strip-val {
+            font-size: 9.5px;
+            font-weight: 700;
+            color: #0f172a;
+        }
+
+        /* Info Grid (Client & Project) */
+        .info-grid {
             width: 100%;
             border-collapse: collapse;
-            font-size: 9.5px;
+            margin-bottom: 18px;
         }
-        .info-table td {
-            padding: 1.5px 0;
+        .info-card {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            padding: 11px 13px;
             vertical-align: top;
         }
-        .info-table .lbl {
-            width: 32%;
+        .info-card-title {
+            margin: 0 0 7px 0;
+            font-size: 8px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.9px;
+            color: #0284c7;
+            border-bottom: 1px solid #f1f5f9;
+            padding-bottom: 5px;
+        }
+        .client-name {
+            font-size: 11px;
+            font-weight: 800;
+            color: #0f172a;
+            margin-bottom: 2px;
+        }
+        .client-company {
+            font-size: 9.5px;
+            font-weight: 700;
+            color: #0284c7;
+            margin-bottom: 4px;
+        }
+        .client-detail {
+            font-size: 9px;
+            color: #475569;
+            line-height: 1.45;
+        }
+        .project-title {
+            font-size: 10.5px;
+            font-weight: 800;
+            color: #0f172a;
+            margin-bottom: 5px;
+            line-height: 1.35;
+        }
+        .info-kv {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 9px;
+        }
+        .info-kv td {
+            padding: 2px 0;
+            vertical-align: top;
+        }
+        .info-kv .k {
+            width: 34%;
             color: #64748b;
         }
-        .info-table .val {
-            width: 68%;
+        .info-kv .v {
+            width: 66%;
             font-weight: 600;
             color: #0f172a;
         }
 
+        /* Items Table (Modern Clean Hairline) */
         table.items-table {
             width: 100%;
             border-collapse: collapse;
-            margin-top: 4px;
-            margin-bottom: 12px;
+            margin-bottom: 16px;
         }
         table.items-table th {
-            background: #0f172a;
-            color: #ffffff;
-            font-size: 9px;
-            font-weight: 700;
+            background-color: #f8fafc;
+            color: #334155;
+            font-size: 8px;
+            font-weight: 800;
             text-transform: uppercase;
-            letter-spacing: 0.5px;
-            padding: 7px 8px;
+            letter-spacing: 0.7px;
+            padding: 8px 8px;
             text-align: left;
+            border-top: 2px solid #0f172a;
+            border-bottom: 1.5px solid #cbd5e1;
         }
         table.items-table th.num, table.items-table td.num {
             text-align: right;
@@ -152,74 +225,121 @@
             text-align: center;
         }
         table.items-table td {
-            padding: 7px 8px;
-            border-bottom: 1px solid #e2e8f0;
+            padding: 9px 8px;
+            border-bottom: 1px solid #f1f5f9;
             font-size: 9.5px;
             vertical-align: top;
         }
-        table.items-table tr:nth-child(even) td {
-            background-color: #f8fafc;
+        table.items-table tbody tr:last-child td {
+            border-bottom: 1.5px solid #e2e8f0;
+        }
+        .item-no {
+            color: #94a3b8;
+            font-weight: 700;
+            font-size: 9px;
         }
         .item-title {
             font-weight: 700;
             color: #0f172a;
+            font-size: 10px;
         }
         .item-desc {
             font-size: 8.5px;
             color: #64748b;
             margin-top: 2px;
-            line-height: 1.35;
+            line-height: 1.4;
             white-space: pre-line;
         }
 
+        /* Summary & Payment */
         .summary-container {
             width: 100%;
             border-collapse: collapse;
-            margin-top: 8px;
+            margin-top: 4px;
         }
-        .terms-box {
+        .payment-card {
             background: #f8fafc;
             border: 1px solid #e2e8f0;
             border-left: 3px solid #0284c7;
-            border-radius: 4px;
-            padding: 8px 10px;
+            border-radius: 5px;
+            padding: 9px 11px;
             font-size: 8.5px;
             color: #475569;
-            line-height: 1.4;
+            line-height: 1.5;
         }
-        .terms-box strong {
+        .payment-card-title {
+            font-size: 8px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
             color: #0f172a;
+            margin-bottom: 4px;
+        }
+        .notes-card {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 5px;
+            padding: 9px 11px;
+            font-size: 8px;
+            color: #475569;
+            line-height: 1.45;
+            margin-top: 8px;
+        }
+        .notes-card strong {
+            color: #0f172a;
+            font-size: 8.5px;
+        }
+
+        .totals-box {
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            overflow: hidden;
         }
         .totals-table {
             width: 100%;
             border-collapse: collapse;
         }
         .totals-table td {
-            padding: 3px 6px;
-            font-size: 10px;
+            padding: 5px 10px;
+            font-size: 9.5px;
+            color: #475569;
         }
         .totals-table td.num {
             text-align: right;
-            font-weight: 600;
+            font-weight: 700;
+            color: #0f172a;
         }
         .totals-table tr.grand td {
-            border-top: 2px solid #0f172a;
-            border-bottom: 1px solid #0f172a;
-            font-size: 12px;
-            font-weight: 900;
+            border-top: 1.5px solid #e2e8f0;
+            background-color: #f8fafc;
+            font-size: 11px;
+            font-weight: 800;
             color: #0f172a;
-            padding: 6px;
+            padding: 7px 10px;
+        }
+        .totals-table tr.paid td {
+            color: #047857;
+            font-weight: 600;
+            border-top: 1px solid #f1f5f9;
+        }
+        .totals-table tr.paid td.num {
+            color: #047857;
         }
         .totals-table tr.remaining td {
-            background: #f0f9ff;
+            background-color: #f0f9ff;
+            border-top: 1.5px solid #bae6fd;
             color: #0369a1;
-            font-weight: 800;
-            font-size: 11px;
-            padding: 5px 6px;
+            font-weight: 900;
+            font-size: 11.5px;
+            padding: 8px 10px;
+        }
+        .totals-table tr.remaining td.num {
+            color: #0369a1;
         }
 
+        /* Signatures */
         .signatures {
-            margin-top: 26px;
+            margin-top: 28px;
             width: 100%;
             border-collapse: collapse;
         }
@@ -229,110 +349,113 @@
             vertical-align: top;
             font-size: 9.5px;
         }
+        .sig-role {
+            font-size: 8.5px;
+            color: #64748b;
+            margin-top: 2px;
+        }
         .sig-line {
-            margin: 48px auto 4px auto;
-            width: 65%;
-            border-bottom: 1px solid #475569;
+            margin: 46px auto 5px auto;
+            width: 60%;
+            border-bottom: 1px solid #cbd5e1;
+        }
+        .sig-name {
+            font-weight: 800;
+            color: #0f172a;
+            font-size: 10px;
         }
 
+        /* Footer */
         .footer {
-            margin-top: 22px;
-            border-top: 1px solid #e2e8f0;
-            padding-top: 6px;
+            margin-top: 24px;
+            border-top: 1px solid #f1f5f9;
+            padding-top: 8px;
             text-align: center;
-            font-size: 8.5px;
+            font-size: 8px;
             color: #94a3b8;
+            letter-spacing: 0.3px;
         }
     </style>
 </head>
 <body>
-    <!-- HEADER RESMI KEETECH (TANPA EMBEL-EMBEL KEEHUB) -->
-    <div class="header">
-        <table>
-            <tr>
-                <td style="width: 58%; vertical-align: top;">
-                    <div class="brand-title">KEE<span>TECH</span></div>
-                    <div class="brand-company">KEETECH IT SOLUTION</div>
-                    <div class="brand-tagline">Software Engineering • Web & Mobile Apps • IT Solutions</div>
-                    <div class="brand-contact">
-                        Jl. Pudaksari V Bumirejo, Semarang • WhatsApp / Telp: {{ \App\Models\Setting::get('whatsapp_number', '0857-9941-0169') }}<br>
-                        Email: kotak.melbu@gmail.com • Website: https://keetech.my.id
-                    </div>
-                </td>
-                <td class="doc-title" style="width: 42%;">
-                    <h1>INVOICE</h1>
-                    <div class="doc-code">{{ $invoice->code }}</div>
-                    <div style="font-size: 9px; color: #64748b; margin-top: 2px;">
-                        Tanggal: <strong>{{ $invoice->invoice_date->format('d M Y') }}</strong>
-                        @if($invoice->due_date)
-                            &bull; Jatuh Tempo: <strong>{{ $invoice->due_date->format('d M Y') }}</strong>
-                        @endif
-                    </div>
-                    <div>
-                        <span class="badge-status status-{{ $invoice->status }}">
-                            {{ strtoupper(\App\Models\ProjectInvoice::STATUSES[$invoice->status] ?? $invoice->status) }}
-                        </span>
-                    </div>
-                </td>
-            </tr>
-        </table>
-    </div>
+    <div class="top-accent"></div>
+
+    <!-- HEADER RESMI KEETECH -->
+    <table class="header-table">
+        <tr>
+            <td style="width: 58%; vertical-align: top;">
+                <div class="brand-mark">KEE<span>TECH</span></div>
+                <div class="brand-company">KEETECH IT SOLUTION</div>
+                <div class="brand-tagline">Software Engineering &bull; Web &amp; Mobile Apps &bull; IT Solutions</div>
+                <div class="brand-contact">
+                    Jl. Pudaksari V Bumirejo, Semarang &bull; WhatsApp: {{ \App\Models\Setting::get('whatsapp_number', '0857-9941-0169') }}<br>
+                    Email: kotak.melbu@gmail.com &bull; Website: https://keetech.my.id
+                </div>
+            </td>
+            <td class="doc-meta" style="width: 42%;">
+                <div class="doc-label">Official Document</div>
+                <div class="doc-title">INVOICE</div>
+                <div class="doc-code">{{ $invoice->code }}</div>
+                <div>
+                    <span class="badge-status status-{{ $invoice->status }}">
+                        {{ strtoupper(\App\Models\ProjectInvoice::STATUSES[$invoice->status] ?? $invoice->status) }}
+                    </span>
+                </div>
+            </td>
+        </tr>
+    </table>
+
+    <!-- METADATA STRIP -->
+    <table class="meta-strip">
+        <tr>
+            <td style="width: 24%;">
+                <div class="meta-strip-lbl">Tanggal Terbit</div>
+                <div class="meta-strip-val">{{ $invoice->invoice_date->format('d M Y') }}</div>
+            </td>
+            <td style="width: 24%;">
+                <div class="meta-strip-lbl">Jatuh Tempo</div>
+                <div class="meta-strip-val">{{ $invoice->due_date ? $invoice->due_date->format('d M Y') : '-' }}</div>
+            </td>
+            <td style="width: 52%;">
+                <div class="meta-strip-lbl">Tahapan / Termin Pembayaran</div>
+                <div class="meta-strip-val" style="color: #0284c7;">{{ $invoice->paymentTermLabel() }}</div>
+            </td>
+        </tr>
+    </table>
 
     <!-- INFORMASI KLIEN & PROJECT -->
     <table class="info-grid">
         <tr>
-            <td class="info-card" style="width: 48%;">
-                <h4>Ditagihkan Kepada (Klien / B2B)</h4>
-                <table class="info-table">
-                    <tr>
-                        <td class="lbl">Nama Klien / PIC:</td>
-                        <td class="val">{{ $invoice->client_name }}</td>
-                    </tr>
-                    @if($invoice->client_company)
-                        <tr>
-                            <td class="lbl">Perusahaan / Instansi:</td>
-                            <td class="val" style="color: #0284c7;">{{ $invoice->client_company }}</td>
-                        </tr>
-                    @endif
+            <td class="info-card" style="width: 48.5%;">
+                <div class="info-card-title">Ditagihkan Kepada</div>
+                <div class="client-name">{{ $invoice->client_name }}</div>
+                @if($invoice->client_company)
+                    <div class="client-company">{{ $invoice->client_company }}</div>
+                @endif
+                <div class="client-detail">
                     @if($invoice->client_phone)
-                        <tr>
-                            <td class="lbl">WhatsApp / Telp:</td>
-                            <td class="val">{{ $invoice->client_phone }}</td>
-                        </tr>
+                        Telp / WA: {{ $invoice->client_phone }}<br>
                     @endif
                     @if($invoice->client_email)
-                        <tr>
-                            <td class="lbl">Email:</td>
-                            <td class="val">{{ $invoice->client_email }}</td>
-                        </tr>
+                        Email: {{ $invoice->client_email }}<br>
                     @endif
                     @if($invoice->client_address)
-                        <tr>
-                            <td class="lbl">Alamat:</td>
-                            <td class="val" style="font-weight: normal; color: #475569;">{{ $invoice->client_address }}</td>
-                        </tr>
+                        {{ $invoice->client_address }}
                     @endif
-                </table>
+                </div>
             </td>
-            <td style="width: 4%;"></td>
-            <td class="info-card" style="width: 48%;">
-                <h4>Detail Project & Termin</h4>
-                <table class="info-table">
+            <td style="width: 3%;"></td>
+            <td class="info-card" style="width: 48.5%;">
+                <div class="info-card-title">Ringkasan Project</div>
+                <div class="project-title">{{ $invoice->project_name }}</div>
+                <table class="info-kv">
                     <tr>
-                        <td class="lbl">Nama Project:</td>
-                        <td class="val" style="color: #0f172a; font-size: 10px;">{{ $invoice->project_name }}</td>
+                        <td class="k">Kategori:</td>
+                        <td class="v">{{ $invoice->projectTypeLabel() }}</td>
                     </tr>
                     <tr>
-                        <td class="lbl">Kategori Layanan:</td>
-                        <td class="val">{{ $invoice->projectTypeLabel() }}</td>
-                    </tr>
-                    <tr>
-                        <td class="lbl">Tahapan / Termin:</td>
-                        <td class="val" style="color: #0284c7;">{{ $invoice->paymentTermLabel() }}</td>
-                    </tr>
-                    <tr>
-                        <td class="lbl">Status Pembayaran:</td>
-                        <td class="val">{{ \App\Models\ProjectInvoice::STATUSES[$invoice->status] ?? $invoice->status }}</td>
+                        <td class="k">Status Tagihan:</td>
+                        <td class="v">{{ \App\Models\ProjectInvoice::STATUSES[$invoice->status] ?? $invoice->status }}</td>
                     </tr>
                 </table>
             </td>
@@ -344,17 +467,17 @@
         <thead>
             <tr>
                 <th class="center" style="width: 5%;">No</th>
-                <th style="width: 50%;">Deskripsi Pekerjaan / Modul Project</th>
-                <th class="center" style="width: 10%;">Qty</th>
-                <th class="center" style="width: 10%;">Satuan</th>
-                <th class="num" style="width: 12%;">Harga Satuan</th>
-                <th class="num" style="width: 13%;">Jumlah</th>
+                <th style="width: 49%;">Deskripsi Pekerjaan / Modul</th>
+                <th class="center" style="width: 8%;">Qty</th>
+                <th class="center" style="width: 11%;">Satuan</th>
+                <th class="num" style="width: 13%;">Harga</th>
+                <th class="num" style="width: 14%;">Total</th>
             </tr>
         </thead>
         <tbody>
             @forelse($invoice->items as $index => $item)
                 <tr>
-                    <td class="center">{{ $index + 1 }}</td>
+                    <td class="center item-no">{{ str_pad((string) ($index + 1), 2, '0', STR_PAD_LEFT) }}</td>
                     <td>
                         <div class="item-title">{{ $item->item_name }}</div>
                         @if($item->description)
@@ -368,7 +491,7 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="6" class="center" style="padding: 18px; color: #94a3b8;">Tidak ada rincian pekerjaan.</td>
+                    <td colspan="6" class="center" style="padding: 20px; color: #94a3b8;">Tidak ada rincian pekerjaan.</td>
                 </tr>
             @endforelse
         </tbody>
@@ -378,90 +501,92 @@
     <table class="summary-container">
         <tr>
             <!-- KIRI: INSTRUKSI PEMBAYARAN & SYARAT -->
-            <td style="width: 54%; vertical-align: top; padding-right: 14px;">
-                <div class="terms-box">
-                    <strong>Instruksi Pembayaran Bank Transfer (Keetech):</strong><br>
+            <td style="width: 53%; vertical-align: top; padding-right: 16px;">
+                <div class="payment-card">
+                    <div class="payment-card-title">Instruksi Pembayaran (Bank Transfer)</div>
                     Bank: <strong>{{ $invoice->bank_name ?: \App\Models\Setting::get('bank_name', 'BCA') }}</strong><br>
                     No. Rekening: <strong>{{ $invoice->bank_account_number ?: \App\Models\Setting::get('bank_account_number', '8030808861') }}</strong><br>
                     Atas Nama: <strong>{{ $invoice->bank_account_holder ?: \App\Models\Setting::get('bank_account_holder', 'KEETECH IT SOLUTION') }}</strong><br>
-                    <span style="font-size: 8px; color: #64748b;">*Mohon cantumkan nomor invoice ({{ $invoice->code }}) pada berita transfer.</span>
+                    <span style="font-size: 7.5px; color: #64748b;">*Cantumkan nomor invoice <strong>{{ $invoice->code }}</strong> pada berita transfer.</span>
                 </div>
 
                 @if($invoice->terms || $invoice->notes)
-                    <div class="terms-box" style="margin-top: 8px; border-left-color: #64748b;">
+                    <div class="notes-card">
                         @if($invoice->terms)
-                            <strong>Syarat & Ketentuan Project:</strong><br>
+                            <strong>Syarat &amp; Ketentuan Project:</strong><br>
                             {!! nl2br(e($invoice->terms)) !!}<br>
                         @endif
                         @if($invoice->notes)
-                            <strong style="margin-top: 4px; display: inline-block;">Catatan Tambahan / Garansi:</strong><br>
+                            <strong style="margin-top: 5px; display: inline-block;">Catatan &amp; Garansi:</strong><br>
                             {!! nl2br(e($invoice->notes)) !!}
                         @endif
                     </div>
                 @else
-                    <div class="terms-box" style="margin-top: 8px; border-left-color: #64748b; font-size: 8px;">
-                        <strong>Ketentuan & Garansi Pembuatan Software:</strong><br>
-                        1. Penyerahan source code dan kredensial akses dilakukan setelah kewajiban pembayaran terselesaikan.<br>
-                        2. Termasuk garansi perbaikan bug / error teknis selama 30 hari terhitung sejak tanggal serah terima.<br>
-                        3. Perubahan fitur baru di luar ruang lingkup (scope) yang tertera akan dicatat sebagai addendum/CR terpisah.
+                    <div class="notes-card">
+                        <strong>Ketentuan &amp; Garansi Pembuatan Software:</strong><br>
+                        1. Penyerahan source code &amp; akses admin dilakukan setelah pelunasan.<br>
+                        2. Termasuk garansi perbaikan bug teknis selama 30 hari sejak serah terima.<br>
+                        3. Penambahan fitur di luar scope dicatat sebagai addendum terpisah.
                     </div>
                 @endif
             </td>
 
             <!-- KANAN: TOTALS -->
-            <td style="width: 46%; vertical-align: top;">
-                <table class="totals-table">
-                    <tr>
-                        <td>Subtotal Pekerjaan:</td>
-                        <td class="num">Rp {{ number_format($invoice->subtotal, 0, ',', '.') }}</td>
-                    </tr>
-                    @if($invoice->discount > 0)
+            <td style="width: 47%; vertical-align: top;">
+                <div class="totals-box">
+                    <table class="totals-table">
                         <tr>
-                            <td style="color: #b91c1c;">Potongan Diskon:</td>
-                            <td class="num" style="color: #b91c1c;">-Rp {{ number_format($invoice->discount, 0, ',', '.') }}</td>
+                            <td>Subtotal Pekerjaan</td>
+                            <td class="num">Rp {{ number_format($invoice->subtotal, 0, ',', '.') }}</td>
                         </tr>
-                    @endif
-                    @if($invoice->tax > 0)
-                        <tr>
-                            <td>PPN / Pajak:</td>
-                            <td class="num">Rp {{ number_format($invoice->tax, 0, ',', '.') }}</td>
+                        @if($invoice->discount > 0)
+                            <tr>
+                                <td style="color: #b91c1c;">Potongan Diskon</td>
+                                <td class="num" style="color: #b91c1c;">-Rp {{ number_format($invoice->discount, 0, ',', '.') }}</td>
+                            </tr>
+                        @endif
+                        @if($invoice->tax > 0)
+                            <tr>
+                                <td>PPN / Pajak</td>
+                                <td class="num">Rp {{ number_format($invoice->tax, 0, ',', '.') }}</td>
+                            </tr>
+                        @endif
+                        <tr class="grand">
+                            <td>Total Tagihan</td>
+                            <td class="num">Rp {{ number_format($invoice->total, 0, ',', '.') }}</td>
                         </tr>
-                    @endif
-                    <tr class="grand">
-                        <td>TOTAL TAGIHAN:</td>
-                        <td class="num">Rp {{ number_format($invoice->total, 0, ',', '.') }}</td>
-                    </tr>
-                    @if($invoice->paid_amount > 0)
-                        <tr>
-                            <td style="color: #15803d; font-weight: 600;">Telah Dibayar (DP / Masuk):</td>
-                            <td class="num" style="color: #15803d; font-weight: 600;">Rp {{ number_format($invoice->paid_amount, 0, ',', '.') }}</td>
+                        @if($invoice->paid_amount > 0)
+                            <tr class="paid">
+                                <td>Telah Dibayar (DP / Masuk)</td>
+                                <td class="num">Rp {{ number_format($invoice->paid_amount, 0, ',', '.') }}</td>
+                            </tr>
+                        @endif
+                        <tr class="remaining">
+                            <td>Sisa Pembayaran</td>
+                            <td class="num">Rp {{ number_format($invoice->remainingAmount(), 0, ',', '.') }}</td>
                         </tr>
-                    @endif
-                    <tr class="remaining">
-                        <td>SISA PEMBAYARAN:</td>
-                        <td class="num">Rp {{ number_format($invoice->remainingAmount(), 0, ',', '.') }}</td>
-                    </tr>
-                </table>
+                    </table>
+                </div>
             </td>
         </tr>
     </table>
 
-    <!-- TANDA TANGAN (KEETECH FINANCE & KLIEN) -->
+    <!-- TANDA TANGAN -->
     <table class="signatures">
         <tr>
             <td>
                 <div>Hormat kami,</div>
-                <div style="font-size: 9px; color: #64748b; margin-top: 1px;">KEETECH IT SOLUTION</div>
+                <div class="sig-role">KEETECH IT SOLUTION</div>
                 <div class="sig-line"></div>
-                <strong>{{ $invoice->signer_name ?: 'Keetech Finance & Billing' }}</strong>
+                <div class="sig-name">{{ $invoice->signer_name ?: 'Keetech Finance & Billing' }}</div>
             </td>
             <td>
-                <div>Diterima & Disetujui Oleh,</div>
-                <div style="font-size: 9px; color: #64748b; margin-top: 1px;">Klien / Authorized Representative</div>
+                <div>Diterima &amp; Disetujui Oleh,</div>
+                <div class="sig-role">Klien / Authorized Representative</div>
                 <div class="sig-line"></div>
-                <strong>{{ $invoice->client_name }}</strong>
+                <div class="sig-name">{{ $invoice->client_name }}</div>
                 @if($invoice->client_company)
-                    <div style="font-size: 8.5px; color: #64748b;">{{ $invoice->client_company }}</div>
+                    <div style="font-size: 8.5px; color: #64748b; margin-top: 1px;">{{ $invoice->client_company }}</div>
                 @endif
             </td>
         </tr>
@@ -469,7 +594,7 @@
 
     <!-- FOOTER RESMI KEETECH -->
     <div class="footer">
-        KEETECH IT SOLUTION &bull; Software House, Web Development & IT Cloud Solutions &bull; Invoice ini dibuat secara resmi oleh sistem Keetech
+        KEETECH IT SOLUTION &bull; Software Engineering, Web Development &amp; IT Cloud Solutions &bull; Dokumen resmi diterbitkan oleh sistem Keetech
     </div>
 </body>
 </html>
