@@ -27,6 +27,25 @@ Dibangun menggunakan **Laravel 13** dan **Filament Admin v3**, aplikasi ini dira
 
 ---
 
+## Preview Tampilan
+
+<table>
+  <tr>
+    <th width="65%" align="center">Tampilan Desktop (Storefront &amp; Hero)</th>
+    <th width="35%" align="center">Tampilan Mobile (PWA Ready)</th>
+  </tr>
+  <tr>
+    <td align="center" valign="middle">
+      <img src="docs/screenshots/desktop-storefront.jpg" alt="KeeHub Desktop Storefront" width="100%" />
+    </td>
+    <td align="center" valign="middle">
+      <img src="docs/screenshots/mobile-pwa.jpg" alt="KeeHub Mobile PWA Layout" width="230" />
+    </td>
+  </tr>
+</table>
+
+---
+
 ## Fitur Utama
 
 ### 1. Storefront E-Commerce & PC Rakitan (PWA Ready)
