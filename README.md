@@ -90,41 +90,6 @@ Dibangun menggunakan **Laravel 13** dan **Filament Admin v3**, aplikasi ini dira
 
 ---
 
-## Cara Menjalankan di Lokal
-
-1. **Clone repository**
-   ```bash
-   git clone https://github.com/yogaarisp/keehub.git
-   cd keehub
-   ```
-
-2. **Install dependency PHP & JavaScript**
-   ```bash
-   composer install
-   npm install && npm run build
-   ```
-
-3. **Konfigurasi environment**
-   ```bash
-   cp .env.example .env
-   php artisan key:generate
-   ```
-   Sesuaikan konfigurasi database (`DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`) pada file `.env`.
-
-4. **Jalankan migrasi & seeder**
-   ```bash
-   php artisan migrate --seed
-   php artisan storage:link
-   ```
-
-5. **Jalankan server lokal**
-   ```bash
-   php artisan serve
-   ```
-   Akses storefront di `http://localhost:8000` dan admin panel di `http://localhost:8000/admin`.
-
----
-
 ## Pengujian (Testing)
 
 Jalankan seluruh test suite menggunakan PHPUnit:
