@@ -35,4 +35,8 @@ return [
         ],
     ],
 
+    'keehub_agent' => [
+        'api_key' => env('KEEHUB_AGENT_API_KEY'),
+    ],
+
 ];
