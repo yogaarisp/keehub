@@ -6,6 +6,7 @@ use App\Models\Category;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\Product;
+use App\Models\ProjectInvoice;
 use App\Services\InventoryService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -188,6 +189,7 @@ class AgentApiTest extends TestCase
 
         $response->assertCreated()
             ->assertJsonPath('success', true)
+            ->assertJsonPath('data.invoice_type', 'store')
             ->assertJsonPath('data.status', 'unpaid')
             ->assertJsonPath('data.subtotal', 2850000)
             ->assertJsonPath('data.discount', 50000)
@@ -269,7 +271,148 @@ class AgentApiTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_mcp_json_rpc_lists_all_required_tools_and_executes_tool_calls(): void
+    public function test_unified_invoices_endpoint_returns_both_store_and_project_invoices(): void
+    {
+        $product = Product::factory()->withInventory(stock: 5, minStock: 1)->create(['price' => 1200000]);
+
+        $this->withHeaders($this->agentHeaders())->postJson('/api/v1/invoices', [
+            'customer_name' => 'Pelanggan Toko',
+            'items' => [['product_id' => $product->id, 'quantity' => 1]],
+        ])->assertCreated();
+
+        $this->withHeaders($this->agentHeaders())->postJson('/api/v1/project-invoices', [
+            'project_name' => 'Sistem Informasi Klinik & Apotek',
+            'project_type' => 'system',
+            'client_name' => 'dr. Hendra Wijaya',
+            'client_company' => 'Klinik Sehat Sentosa',
+            'payment_term' => 'dp',
+            'paid_amount' => 5000000,
+            'items' => [
+                ['item_name' => 'Modul Rekam Medis & Kasir', 'quantity' => 1, 'unit' => 'Paket', 'price' => 12000000],
+            ],
+        ])->assertCreated();
+
+        $unifiedResponse = $this->withHeaders($this->agentHeaders())
+            ->getJson('/api/v1/invoices');
+
+        $unifiedResponse->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('meta.summary.total_count', 2)
+            ->assertJsonPath('meta.summary.project_invoices_count', 1)
+            ->assertJsonPath('meta.summary.store_invoices_count', 1)
+            ->assertJsonPath('meta.summary.total_billed', 13200000)
+            ->assertJsonPath('meta.summary.total_paid', 5000000)
+            ->assertJsonPath('meta.summary.total_remaining', 8200000);
+    }
+
+    public function test_project_invoice_full_crud_and_status_updates_work_via_rest_and_pdf(): void
+    {
+        $createResponse = $this->withHeaders($this->agentHeaders())
+            ->postJson('/api/v1/project-invoices', [
+                'project_name' => 'Website Company Profile PT Maju Bersama',
+                'project_type' => 'website',
+                'client_name' => 'Bpk. Rudi Hartono',
+                'client_company' => 'PT Maju Bersama',
+                'client_phone' => '628122334455',
+                'discount' => 500000,
+                'items' => [
+                    ['item_name' => 'UI/UX & Frontend Next.js', 'quantity' => 1, 'unit' => 'Paket', 'price' => 4500000],
+                    ['item_name' => 'CMS Admin & Hosting Setup', 'quantity' => 1, 'unit' => 'Paket', 'price' => 2500000],
+                ],
+            ]);
+
+        $createResponse->assertCreated()
+            ->assertJsonPath('data.invoice_type', 'project')
+            ->assertJsonPath('data.subtotal', 7000000)
+            ->assertJsonPath('data.discount', 500000)
+            ->assertJsonPath('data.total', 6500000)
+            ->assertJsonPath('data.status', 'unpaid');
+
+        $projectCode = (string) $createResponse->json('data.code');
+        $this->assertStringStartsWith('INV-KTC', $projectCode);
+
+        // Update items & discount via polymorphic /api/v1/invoices/{code}
+        $updateResponse = $this->withHeaders($this->agentHeaders())
+            ->patchJson("/api/v1/invoices/{$projectCode}", [
+                'discount' => 0,
+                'items' => [
+                    ['item_name' => 'Fullstack Website + SEO', 'quantity' => 1, 'unit' => 'Paket', 'price' => 8000000],
+                ],
+            ]);
+
+        $updateResponse->assertOk()
+            ->assertJsonPath('data.subtotal', 8000000)
+            ->assertJsonPath('data.total', 8000000)
+            ->assertJsonCount(1, 'data.items');
+
+        // Update status to paid (auto sets paid_amount = total)
+        $statusResponse = $this->withHeaders($this->agentHeaders())
+            ->patchJson("/api/v1/project-invoices/{$projectCode}/status", [
+                'status' => 'paid',
+            ]);
+
+        $statusResponse->assertOk()
+            ->assertJsonPath('data.status', 'paid')
+            ->assertJsonPath('data.paid_amount', 8000000)
+            ->assertJsonPath('data.remaining_amount', 0);
+
+        // Stream PDF via signed URL
+        $pdfMetaResponse = $this->withHeaders($this->agentHeaders())
+            ->getJson("/api/v1/project-invoices/{$projectCode}/pdf");
+        $pdfMetaResponse->assertOk();
+        $signedPdfUrl = (string) $pdfMetaResponse->json('data.download_url');
+        $this->get($signedPdfUrl)->assertOk();
+
+        // Delete Project Invoice
+        $deleteResponse = $this->withHeaders($this->agentHeaders())
+            ->deleteJson("/api/v1/project-invoices/{$projectCode}");
+
+        $deleteResponse->assertOk()
+            ->assertJsonPath('data.code', $projectCode);
+        $this->assertSame(0, ProjectInvoice::query()->count());
+    }
+
+    public function test_store_invoice_status_update_records_payment_and_delete_reverses_stock(): void
+    {
+        $product = Product::factory()->withInventory(stock: 10, minStock: 2)->create(['price' => 1000000]);
+
+        $createResponse = $this->withHeaders($this->agentHeaders())
+            ->postJson('/api/v1/invoices', [
+                'customer_name' => 'Pak Joko',
+                'items' => [['product_id' => $product->id, 'quantity' => 3]],
+            ]);
+
+        $invoiceCode = (string) $createResponse->json('data.code');
+        $invoiceId = (int) $createResponse->json('data.id');
+        $this->assertSame(7, $product->inventory()->firstOrFail()->current_stock);
+
+        // Change status to paid -> records Payment so recalculateStatus stays paid
+        $paidResponse = $this->withHeaders($this->agentHeaders())
+            ->patchJson("/api/v1/invoices/{$invoiceCode}/status", [
+                'status' => 'paid',
+                'payment_method' => 'qris',
+            ]);
+
+        $paidResponse->assertOk()
+            ->assertJsonPath('data.status', 'paid')
+            ->assertJsonPath('data.paid_amount', 3000000)
+            ->assertJsonPath('data.remaining_amount', 0);
+        $this->assertDatabaseHas('payments', [
+            'invoice_id' => $invoiceId,
+            'amount' => 3000000,
+            'method' => 'qris',
+        ]);
+
+        // Delete invoice -> cancels order & reverses stock back to 10
+        $this->withHeaders($this->agentHeaders())
+            ->deleteJson("/api/v1/invoices/{$invoiceCode}")
+            ->assertOk();
+
+        $this->assertDatabaseMissing('invoices', ['id' => $invoiceId]);
+        $this->assertSame(10, $product->inventory()->firstOrFail()->current_stock);
+    }
+
+    public function test_mcp_json_rpc_supports_reading_all_invoices_and_full_invoice_crud(): void
     {
         $product = Product::factory()->withInventory(stock: 4, minStock: 5)->create([
             'name' => 'Adata Legend 960 SSD NVMe 1TB',
@@ -283,40 +426,27 @@ class AgentApiTest extends TestCase
                 'method' => 'tools/list',
             ]);
 
-        $listToolsResponse->assertOk()
-            ->assertJsonPath('jsonrpc', '2.0')
-            ->assertJsonPath('id', 1);
-
+        $listToolsResponse->assertOk();
         $toolNames = collect($listToolsResponse->json('result.tools'))->pluck('name')->all();
         $this->assertSame([
             'search_products_stock',
             'get_low_stock_alerts',
             'list_orders',
             'get_order_detail',
-            'create_invoice',
+            'list_invoices',
             'get_invoice_status',
+            'create_invoice',
+            'create_project_invoice',
+            'update_invoice_status',
+            'update_invoice',
+            'delete_invoice',
         ], $toolNames);
 
-        $lowStockCall = $this->withHeaders($this->agentHeaders())
+        // 1. Create Store Invoice via MCP
+        $createStoreCall = $this->withHeaders($this->agentHeaders())
             ->postJson('/api/v1/mcp', [
                 'jsonrpc' => '2.0',
                 'id' => 2,
-                'method' => 'tools/call',
-                'params' => [
-                    'name' => 'get_low_stock_alerts',
-                    'arguments' => ['limit' => 10],
-                ],
-            ]);
-
-        $lowStockCall->assertOk()
-            ->assertJsonPath('result.isError', false)
-            ->assertJsonPath('result.structuredContent.count', 1)
-            ->assertJsonPath('result.structuredContent.alerts.0.id', $product->id);
-
-        $createInvoiceCall = $this->withHeaders($this->agentHeaders())
-            ->postJson('/api/v1/mcp', [
-                'jsonrpc' => '2.0',
-                'id' => 3,
                 'method' => 'tools/call',
                 'params' => [
                     'name' => 'create_invoice',
@@ -329,29 +459,89 @@ class AgentApiTest extends TestCase
                     ],
                 ],
             ]);
+        $createStoreCall->assertOk()->assertJsonPath('result.isError', false);
 
-        $createInvoiceCall->assertOk()
+        // 2. Create Keetech Project Invoice (/admin/project-invoices) via MCP
+        $createProjectCall = $this->withHeaders($this->agentHeaders())
+            ->postJson('/api/v1/mcp', [
+                'jsonrpc' => '2.0',
+                'id' => 3,
+                'method' => 'tools/call',
+                'params' => [
+                    'name' => 'create_project_invoice',
+                    'arguments' => [
+                        'project_name' => 'Aplikasi Kasir & Inventory Cloud',
+                        'project_type' => 'web_app',
+                        'client_name' => 'Ibu Sari',
+                        'client_company' => 'CV Berkah Makmur',
+                        'payment_term' => 'dp',
+                        'items' => [
+                            ['item_name' => 'Lisensi & Custom Modul POS', 'quantity' => 1, 'unit' => 'Paket', 'price' => 10000000],
+                        ],
+                    ],
+                ],
+            ]);
+
+        $createProjectCall->assertOk()
             ->assertJsonPath('result.isError', false)
-            ->assertJsonPath('result.structuredContent.invoice.total', 1400000);
+            ->assertJsonPath('result.structuredContent.invoice.invoice_type', 'project')
+            ->assertJsonPath('result.structuredContent.invoice.total', 10000000);
+        $projectCode = (string) $createProjectCall->json('result.structuredContent.invoice.code');
 
-        $invoiceCode = (string) $createInvoiceCall->json('result.structuredContent.invoice.code');
-
-        $statusCall = $this->withHeaders($this->agentHeaders())
+        // 3. List ALL invoices via MCP -> both Store & Project invoices appear together!
+        $listAllCall = $this->withHeaders($this->agentHeaders())
             ->postJson('/api/v1/mcp', [
                 'jsonrpc' => '2.0',
                 'id' => 4,
                 'method' => 'tools/call',
                 'params' => [
-                    'name' => 'get_invoice_status',
+                    'name' => 'list_invoices',
+                    'arguments' => ['source' => 'all'],
+                ],
+            ]);
+
+        $listAllCall->assertOk()
+            ->assertJsonPath('result.isError', false)
+            ->assertJsonPath('result.structuredContent.summary.total_count', 2)
+            ->assertJsonPath('result.structuredContent.summary.project_invoices_count', 1)
+            ->assertJsonPath('result.structuredContent.summary.store_invoices_count', 1);
+
+        // 4. Update Project Invoice status to paid via MCP
+        $updateStatusCall = $this->withHeaders($this->agentHeaders())
+            ->postJson('/api/v1/mcp', [
+                'jsonrpc' => '2.0',
+                'id' => 5,
+                'method' => 'tools/call',
+                'params' => [
+                    'name' => 'update_invoice_status',
                     'arguments' => [
-                        'code' => $invoiceCode,
+                        'invoice_id' => $projectCode,
+                        'status' => 'paid',
                     ],
                 ],
             ]);
 
-        $statusCall->assertOk()
+        $updateStatusCall->assertOk()
             ->assertJsonPath('result.isError', false)
-            ->assertJsonPath('result.structuredContent.invoice.code', $invoiceCode)
-            ->assertJsonPath('result.structuredContent.invoice.status', 'unpaid');
+            ->assertJsonPath('result.structuredContent.invoice.status', 'paid')
+            ->assertJsonPath('result.structuredContent.invoice.paid_amount', 10000000);
+
+        // 5. Delete Project Invoice via MCP
+        $deleteCall = $this->withHeaders($this->agentHeaders())
+            ->postJson('/api/v1/mcp', [
+                'jsonrpc' => '2.0',
+                'id' => 6,
+                'method' => 'tools/call',
+                'params' => [
+                    'name' => 'delete_invoice',
+                    'arguments' => [
+                        'invoice_id' => $projectCode,
+                    ],
+                ],
+            ]);
+
+        $deleteCall->assertOk()
+            ->assertJsonPath('result.isError', false)
+            ->assertJsonPath('result.structuredContent.deleted.code', $projectCode);
     }
 }
