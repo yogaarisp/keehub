@@ -25,7 +25,10 @@ class AgentInvoiceService
         ."2. Termasuk garansi perbaikan bug / error teknis selama 30 hari kalender sejak tanggal serah terima.\n"
         .'3. Perubahan fitur baru di luar ruang lingkup (scope) yang tertera akan dicatat sebagai addendum terpisah.';
 
-    public function __construct(private readonly AgentApiService $agentApi) {}
+    public function __construct(
+        private readonly AgentApiService $agentApi,
+        private readonly AgentCrudService $crudService,
+    ) {}
 
     /**
      * List all invoices unified across Store Invoices (INV-...), Keetech Project Invoices (INV-KTC-...), and Service Invoices (INV-SVC-...).
@@ -260,6 +263,9 @@ class AgentInvoiceService
     public function createProjectInvoice(array $payload): ProjectInvoice
     {
         $normalized = $this->normalizeProjectInvoiceItemsInput($payload);
+        if (isset($normalized['status']) && is_string($normalized['status'])) {
+            $normalized['status'] = $this->normalizeProjectStatus($normalized['status']);
+        }
 
         $validated = Validator::make($normalized, [
             'customer_id' => ['nullable', 'integer', 'exists:customers,id'],
@@ -390,6 +396,9 @@ class AgentInvoiceService
     {
         $projectInvoice = $this->getProjectInvoiceDetail($identifier);
         $normalized = $this->normalizeProjectInvoiceItemsInput($payload);
+        if (isset($normalized['status']) && is_string($normalized['status'])) {
+            $normalized['status'] = $this->normalizeProjectStatus($normalized['status']);
+        }
 
         $validated = Validator::make($normalized, [
             'customer_id' => ['sometimes', 'nullable', 'integer', 'exists:customers,id'],
@@ -474,7 +483,12 @@ class AgentInvoiceService
      */
     public function updateProjectInvoiceStatus(int|string $identifier, array $payload): ProjectInvoice
     {
-        $validated = Validator::make($payload, [
+        $normalized = $payload;
+        if (isset($normalized['status']) && is_string($normalized['status'])) {
+            $normalized['status'] = $this->normalizeProjectStatus($normalized['status']);
+        }
+
+        $validated = Validator::make($normalized, [
             'status' => ['required', 'string', Rule::in(array_keys(ProjectInvoice::STATUSES))],
             'paid_amount' => ['nullable', 'integer', 'min:0'],
             'notes' => ['nullable', 'string', 'max:5000'],
@@ -532,6 +546,9 @@ class AgentInvoiceService
     public function updateStoreInvoice(int|string $identifier, array $payload): Invoice
     {
         $invoice = $this->agentApi->getInvoiceDetail($identifier);
+        if (isset($payload['status']) && is_string($payload['status'])) {
+            $payload['status'] = $this->normalizeStoreStatus($payload['status']);
+        }
 
         $validated = Validator::make($payload, [
             'customer_id' => ['sometimes', 'nullable', 'integer', 'exists:customers,id'],
@@ -658,8 +675,8 @@ class AgentInvoiceService
     public function updateStoreInvoiceStatus(int|string $identifier, array $payload): Invoice
     {
         $normalized = $payload;
-        if (($normalized['status'] ?? null) === 'cancelled') {
-            $normalized['status'] = 'void';
+        if (isset($normalized['status']) && is_string($normalized['status'])) {
+            $normalized['status'] = $this->normalizeStoreStatus($normalized['status']);
         }
 
         $validated = Validator::make($normalized, [
@@ -765,6 +782,93 @@ class AgentInvoiceService
         } catch (ModelNotFoundException $e) {
             if ($explicitType === null) {
                 return $this->formatProjectInvoice($this->getProjectInvoiceDetail($identifier));
+            }
+
+            throw $e;
+        }
+    }
+
+    /**
+     * Polymorphic update across ProjectInvoice (INV-KTC-...), Store Invoice (INV-...), and Service Invoice (INV-SVC-...).
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    public function updateAnyInvoiceFormatted(int|string $identifier, array $payload, ?string $explicitType = null): array
+    {
+        $idStr = strtoupper(trim((string) $identifier));
+
+        if ($this->isProjectTarget($identifier, $explicitType)
+            || ($explicitType === null && (! empty($payload['project_name']) || ! empty($payload['payment_term']) || ! empty($payload['client_company'])))) {
+            return $this->formatProjectInvoice($this->updateProjectInvoice($identifier, $payload));
+        }
+
+        if (str_starts_with($idStr, 'INV-SVC') || str_starts_with($idStr, 'SVC') || strtolower((string) $explicitType) === 'service') {
+            return $this->formatServiceInvoiceUnified($this->crudService->updateService($identifier, $payload));
+        }
+
+        try {
+            return $this->formatStoreInvoiceUnified($this->updateStoreInvoice($identifier, $payload));
+        } catch (ModelNotFoundException $e) {
+            if ($explicitType === null) {
+                return $this->formatProjectInvoice($this->updateProjectInvoice($identifier, $payload));
+            }
+
+            throw $e;
+        }
+    }
+
+    /**
+     * Polymorphic status update across ProjectInvoice (INV-KTC-...), Store Invoice (INV-...), and Service Invoice (INV-SVC-...).
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    public function updateAnyInvoiceStatusFormatted(int|string $identifier, array $payload, ?string $explicitType = null): array
+    {
+        $idStr = strtoupper(trim((string) $identifier));
+
+        if ($this->isProjectTarget($identifier, $explicitType)) {
+            return $this->formatProjectInvoice($this->updateProjectInvoiceStatus($identifier, $payload));
+        }
+
+        if (str_starts_with($idStr, 'INV-SVC') || str_starts_with($idStr, 'SVC') || strtolower((string) $explicitType) === 'service') {
+            return $this->formatServiceInvoiceUnified($this->crudService->updateServiceStatus($identifier, $payload));
+        }
+
+        try {
+            return $this->formatStoreInvoiceUnified($this->updateStoreInvoiceStatus($identifier, $payload));
+        } catch (ModelNotFoundException $e) {
+            if ($explicitType === null) {
+                return $this->formatProjectInvoice($this->updateProjectInvoiceStatus($identifier, $payload));
+            }
+
+            throw $e;
+        }
+    }
+
+    /**
+     * Polymorphic delete across ProjectInvoice, Store Invoice, and Service Invoice.
+     *
+     * @return array<string, mixed>
+     */
+    public function deleteAnyInvoice(int|string $identifier, ?string $explicitType = null, bool $cancelOrder = true): array
+    {
+        $idStr = strtoupper(trim((string) $identifier));
+
+        if ($this->isProjectTarget($identifier, $explicitType)) {
+            return $this->deleteProjectInvoice($identifier);
+        }
+
+        if (str_starts_with($idStr, 'INV-SVC') || str_starts_with($idStr, 'SVC') || strtolower((string) $explicitType) === 'service') {
+            return array_merge(['invoice_type' => 'service'], $this->crudService->deleteService($identifier));
+        }
+
+        try {
+            return $this->deleteStoreInvoice($identifier, $cancelOrder);
+        } catch (ModelNotFoundException $e) {
+            if ($explicitType === null) {
+                return $this->deleteProjectInvoice($identifier);
             }
 
             throw $e;
@@ -1006,6 +1110,34 @@ class AgentInvoiceService
         if ($targetStatus !== null) {
             $invoice->update(['status' => $targetStatus]);
         }
+    }
+
+    private function normalizeProjectStatus(string $status): string
+    {
+        $clean = strtolower(trim($status));
+
+        return match ($clean) {
+            'lunas', 'sudah bayar', 'sudah lunas' => 'paid',
+            'belum lunas', 'belum bayar', 'tagihan' => 'unpaid',
+            'dp', 'sebagian', 'cicil', 'cicilan', 'termin' => 'partial',
+            'batal', 'dibatalkan', 'void', 'cancel' => 'cancelled',
+            'draf' => 'draft',
+            default => $clean,
+        };
+    }
+
+    private function normalizeStoreStatus(string $status): string
+    {
+        $clean = strtolower(trim($status));
+
+        return match ($clean) {
+            'lunas', 'sudah bayar', 'sudah lunas' => 'paid',
+            'belum lunas', 'belum bayar', 'draft' => 'unpaid',
+            'dp', 'sebagian', 'cicil', 'cicilan' => 'partial',
+            'batal', 'dibatalkan', 'cancelled', 'cancel' => 'void',
+            'refund', 'dikembalikan' => 'refunded',
+            default => $clean,
+        };
     }
 
     private function escapeLike(string $value): string

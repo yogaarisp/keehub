@@ -428,19 +428,14 @@ class AgentApiTest extends TestCase
 
         $listToolsResponse->assertOk();
         $toolNames = collect($listToolsResponse->json('result.tools'))->pluck('name')->all();
-        $this->assertSame([
-            'search_products_stock',
-            'get_low_stock_alerts',
-            'list_orders',
-            'get_order_detail',
-            'list_invoices',
-            'get_invoice_status',
-            'create_invoice',
-            'create_project_invoice',
-            'update_invoice_status',
-            'update_invoice',
-            'delete_invoice',
-        ], $toolNames);
+        $this->assertCount(28, $toolNames);
+        $this->assertContains('create_product', $toolNames);
+        $this->assertContains('update_product_stock', $toolNames);
+        $this->assertContains('update_order_status', $toolNames);
+        $this->assertContains('create_project_invoice', $toolNames);
+        $this->assertContains('update_invoice_status', $toolNames);
+        $this->assertContains('update_service_status', $toolNames);
+        $this->assertContains('create_customer', $toolNames);
 
         // 1. Create Store Invoice via MCP
         $createStoreCall = $this->withHeaders($this->agentHeaders())
@@ -487,6 +482,7 @@ class AgentApiTest extends TestCase
             ->assertJsonPath('result.structuredContent.invoice.invoice_type', 'project')
             ->assertJsonPath('result.structuredContent.invoice.total', 10000000);
         $projectCode = (string) $createProjectCall->json('result.structuredContent.invoice.code');
+        $projectId = (int) $createProjectCall->json('result.structuredContent.invoice.id');
 
         // 3. List ALL invoices via MCP -> both Store & Project invoices appear together!
         $listAllCall = $this->withHeaders($this->agentHeaders())
@@ -506,7 +502,7 @@ class AgentApiTest extends TestCase
             ->assertJsonPath('result.structuredContent.summary.project_invoices_count', 1)
             ->assertJsonPath('result.structuredContent.summary.store_invoices_count', 1);
 
-        // 4. Update Project Invoice status to paid via MCP
+        // 4. Update Project Invoice status using Indonesian alias "lunas" & numeric ID fallback (when no colliding Store ID)
         $updateStatusCall = $this->withHeaders($this->agentHeaders())
             ->postJson('/api/v1/mcp', [
                 'jsonrpc' => '2.0',
@@ -515,14 +511,15 @@ class AgentApiTest extends TestCase
                 'params' => [
                     'name' => 'update_invoice_status',
                     'arguments' => [
-                        'invoice_id' => $projectCode,
-                        'status' => 'paid',
+                        'code' => $projectCode,
+                        'status' => 'lunas',
                     ],
                 ],
             ]);
 
         $updateStatusCall->assertOk()
             ->assertJsonPath('result.isError', false)
+            ->assertJsonPath('result.structuredContent.invoice.id', $projectId)
             ->assertJsonPath('result.structuredContent.invoice.status', 'paid')
             ->assertJsonPath('result.structuredContent.invoice.paid_amount', 10000000);
 
@@ -543,5 +540,146 @@ class AgentApiTest extends TestCase
         $deleteCall->assertOk()
             ->assertJsonPath('result.isError', false)
             ->assertJsonPath('result.structuredContent.deleted.code', $projectCode);
+    }
+
+    public function test_products_and_stock_full_crud_works_via_rest(): void
+    {
+        $createResponse = $this->withHeaders($this->agentHeaders())
+            ->postJson('/api/v1/products', [
+                'name' => 'TeamGroup MP44L SSD NVMe 1TB',
+                'category_name' => 'SSD NVMe',
+                'brand_name' => 'TeamGroup',
+                'price' => 1150000,
+                'cost_price' => 980000,
+                'initial_stock' => 15,
+                'min_stock' => 3,
+            ]);
+
+        $createResponse->assertCreated()
+            ->assertJsonPath('data.price', 1150000)
+            ->assertJsonPath('data.stock.current_stock', 15);
+
+        $productId = (int) $createResponse->json('data.id');
+
+        $updateResponse = $this->withHeaders($this->agentHeaders())
+            ->patchJson("/api/v1/products/{$productId}", [
+                'price' => 1200000,
+                'min_stock' => 5,
+            ]);
+
+        $updateResponse->assertOk()
+            ->assertJsonPath('data.price', 1200000)
+            ->assertJsonPath('data.stock.min_stock', 5);
+
+        $stockResponse = $this->withHeaders($this->agentHeaders())
+            ->patchJson("/api/v1/products/{$productId}/stock", [
+                'action' => 'out',
+                'quantity' => 4,
+                'notes' => 'Dipakai rakitan PC',
+            ]);
+
+        $stockResponse->assertOk()
+            ->assertJsonPath('data.product.stock.current_stock', 11)
+            ->assertJsonPath('data.movement.type', 'out');
+
+        $this->withHeaders($this->agentHeaders())
+            ->deleteJson("/api/v1/products/{$productId}")
+            ->assertOk();
+
+        $this->assertDatabaseMissing('products', ['id' => $productId]);
+    }
+
+    public function test_orders_update_status_jump_and_delete_manage_stock_accurately(): void
+    {
+        $product = Product::factory()->withInventory(stock: 10, minStock: 2)->create(['price' => 500000]);
+
+        $orderResponse = $this->withHeaders($this->agentHeaders())
+            ->postJson('/api/v1/orders', [
+                'customer_name' => 'Pak Hendro',
+                'items' => [['product_id' => $product->id, 'quantity' => 4]],
+            ]);
+        $orderCode = (string) $orderResponse->json('data.code');
+        $this->assertSame(10, $product->inventory()->firstOrFail()->current_stock);
+
+        // Edit order shipping_cost & discount
+        $this->withHeaders($this->agentHeaders())
+            ->patchJson("/api/v1/orders/{$orderCode}", [
+                'shipping_cost' => 30000,
+                'discount' => 100000,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.total', 1930000);
+
+        // Direct status jump pending -> completed deducts stock accurately
+        $this->withHeaders($this->agentHeaders())
+            ->patchJson("/api/v1/orders/{$orderCode}/status", [
+                'status' => 'selesai',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'completed');
+
+        $this->assertSame(6, $product->inventory()->firstOrFail()->current_stock);
+
+        // Delete order reverses deducted stock
+        $this->withHeaders($this->agentHeaders())
+            ->deleteJson("/api/v1/orders/{$orderCode}")
+            ->assertOk();
+
+        $this->assertSame(10, $product->inventory()->firstOrFail()->current_stock);
+    }
+
+    public function test_services_and_customers_full_crud_and_status_updates_work(): void
+    {
+        $customerResponse = $this->withHeaders($this->agentHeaders())
+            ->postJson('/api/v1/customers', [
+                'name' => 'PT Nusantara Digital',
+                'whatsapp' => '6281122334455',
+                'email' => 'it@nusantara.co.id',
+            ]);
+        $customerResponse->assertCreated();
+        $customerId = (int) $customerResponse->json('data.id');
+
+        $this->withHeaders($this->agentHeaders())
+            ->patchJson("/api/v1/customers/{$customerId}", [
+                'notes' => 'Klien kontrak maintenance',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.notes', 'Klien kontrak maintenance');
+
+        $serviceResponse = $this->withHeaders($this->agentHeaders())
+            ->postJson('/api/v1/services', [
+                'customer_id' => $customerId,
+                'company_name' => 'PT Nusantara Digital',
+                'device_name' => 'Laptop Lenovo ThinkPad X1 Carbon',
+                'service_type' => 'install_windows',
+                'problem_description' => 'BSOD & SSD penuh',
+                'items' => [
+                    ['item_type' => 'labor', 'name' => 'Install Ulang Windows 11 Pro & Backup', 'quantity' => 1, 'price' => 250000],
+                ],
+            ]);
+
+        $serviceResponse->assertCreated()
+            ->assertJsonPath('data.total_cost', 250000)
+            ->assertJsonPath('data.status', 'received');
+
+        $serviceCode = (string) $serviceResponse->json('data.code');
+
+        $this->withHeaders($this->agentHeaders())
+            ->patchJson("/api/v1/services/{$serviceCode}/status", [
+                'status' => 'completed',
+                'notes' => 'Unit sudah diambil klien',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'completed');
+
+        $this->withHeaders($this->agentHeaders())
+            ->deleteJson("/api/v1/services/{$serviceCode}")
+            ->assertOk();
+        $this->assertDatabaseMissing('services', ['code' => $serviceCode]);
+
+        $this->withHeaders($this->agentHeaders())
+            ->deleteJson("/api/v1/customers/{$customerId}")
+            ->assertOk();
+        $this->assertDatabaseMissing('customers', ['id' => $customerId]);
     }
 }

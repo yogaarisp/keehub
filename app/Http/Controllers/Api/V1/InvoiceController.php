@@ -85,20 +85,10 @@ class InvoiceController extends ApiController
     public function update(Request $request, string $identifier): JsonResponse
     {
         $explicitType = $request->input('invoice_type') ?? $request->query('source');
-
-        if ($this->invoiceService->isProjectTarget($identifier, $explicitType)) {
-            $projectInvoice = $this->invoiceService->updateProjectInvoice($identifier, $request->all());
-
-            return $this->successResponse(
-                data: $this->invoiceService->formatProjectInvoice($projectInvoice),
-                message: 'Project invoice updated successfully.',
-            );
-        }
-
-        $invoice = $this->invoiceService->updateStoreInvoice($identifier, $request->all());
+        $updated = $this->invoiceService->updateAnyInvoiceFormatted($identifier, $request->all(), $explicitType);
 
         return $this->successResponse(
-            data: $this->invoiceService->formatStoreInvoiceUnified($invoice),
+            data: $updated,
             message: 'Invoice updated successfully.',
         );
     }
@@ -106,20 +96,10 @@ class InvoiceController extends ApiController
     public function updateStatus(Request $request, string $identifier): JsonResponse
     {
         $explicitType = $request->input('invoice_type') ?? $request->query('source');
-
-        if ($this->invoiceService->isProjectTarget($identifier, $explicitType)) {
-            $projectInvoice = $this->invoiceService->updateProjectInvoiceStatus($identifier, $request->all());
-
-            return $this->successResponse(
-                data: $this->invoiceService->formatProjectInvoice($projectInvoice),
-                message: 'Project invoice status updated successfully.',
-            );
-        }
-
-        $invoice = $this->invoiceService->updateStoreInvoiceStatus($identifier, $request->all());
+        $updated = $this->invoiceService->updateAnyInvoiceStatusFormatted($identifier, $request->all(), $explicitType);
 
         return $this->successResponse(
-            data: $this->invoiceService->formatStoreInvoiceUnified($invoice),
+            data: $updated,
             message: 'Invoice status updated successfully.',
         );
     }
@@ -127,18 +107,9 @@ class InvoiceController extends ApiController
     public function destroy(Request $request, string $identifier): JsonResponse
     {
         $explicitType = $request->input('invoice_type') ?? $request->query('source');
-
-        if ($this->invoiceService->isProjectTarget($identifier, $explicitType)) {
-            $deleted = $this->invoiceService->deleteProjectInvoice($identifier);
-
-            return $this->successResponse(
-                data: $deleted,
-                message: 'Project invoice deleted successfully.',
-            );
-        }
-
-        $deleted = $this->invoiceService->deleteStoreInvoice(
+        $deleted = $this->invoiceService->deleteAnyInvoice(
             $identifier,
+            $explicitType,
             $request->boolean('cancel_order', true)
         );
 

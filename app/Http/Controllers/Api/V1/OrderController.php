@@ -4,12 +4,16 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Models\Order;
 use App\Services\AgentApiService;
+use App\Services\AgentCrudService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class OrderController extends ApiController
 {
-    public function __construct(private readonly AgentApiService $agentApi) {}
+    public function __construct(
+        private readonly AgentApiService $agentApi,
+        private readonly AgentCrudService $crudService,
+    ) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -59,6 +63,36 @@ class OrderController extends ApiController
             data: $this->agentApi->formatOrder($order),
             message: 'Order created successfully.',
             status: 201,
+        );
+    }
+
+    public function update(Request $request, string $identifier): JsonResponse
+    {
+        $order = $this->crudService->updateOrder($identifier, $request->all());
+
+        return $this->successResponse(
+            data: $this->agentApi->formatOrder($order),
+            message: 'Order updated successfully.',
+        );
+    }
+
+    public function updateStatus(Request $request, string $identifier): JsonResponse
+    {
+        $order = $this->crudService->updateOrderStatus($identifier, $request->all());
+
+        return $this->successResponse(
+            data: $this->agentApi->formatOrder($order),
+            message: 'Order status updated successfully.',
+        );
+    }
+
+    public function destroy(string $identifier): JsonResponse
+    {
+        $deleted = $this->crudService->deleteOrder($identifier);
+
+        return $this->successResponse(
+            data: $deleted,
+            message: 'Order deleted successfully.',
         );
     }
 }

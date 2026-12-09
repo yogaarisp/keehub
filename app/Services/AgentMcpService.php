@@ -2,17 +2,19 @@
 
 namespace App\Services;
 
+use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Models\ProjectInvoice;
+use App\Models\Service;
 use InvalidArgumentException;
 
 class AgentMcpService
 {
     public const SERVER_NAME = 'keehub-mcp-server';
 
-    public const SERVER_VERSION = '1.1.0';
+    public const SERVER_VERSION = '1.2.0';
 
     /** @var array<int, string> */
     public const SUPPORTED_PROTOCOL_VERSIONS = [
@@ -23,6 +25,7 @@ class AgentMcpService
     public function __construct(
         private readonly AgentApiService $agentApi,
         private readonly AgentInvoiceService $invoiceService,
+        private readonly AgentCrudService $crudService,
     ) {}
 
     /**
@@ -33,30 +36,21 @@ class AgentMcpService
     public function toolDefinitions(): array
     {
         return [
+            // =================================================================
+            // PRODUCTS & STOCK (CRUD + STOCK ADJUSTMENT)
+            // =================================================================
             [
                 'name' => 'search_products_stock',
                 'description' => 'Cari produk KeeHub berdasarkan nama/SKU/kategori serta tampilkan harga jual dan stok terkini.',
                 'inputSchema' => [
                     'type' => 'object',
                     'properties' => [
-                        'q' => [
-                            'type' => 'string',
-                            'description' => 'Kata kunci nama produk, SKU, atau varian (contoh: "SSD NVMe", "RTX 4060").',
-                        ],
-                        'category' => [
-                            'type' => 'string',
-                            'description' => 'ID, slug, atau nama kategori produk.',
-                        ],
-                        'low_stock' => [
-                            'type' => 'boolean',
-                            'description' => 'Set true untuk memfilter hanya barang dengan stok menipis atau habis.',
-                        ],
-                        'per_page' => [
-                            'type' => 'integer',
-                            'description' => 'Jumlah hasil maksimal (1-100, default 20).',
-                        ],
+                        'q' => ['type' => 'string', 'description' => 'Kata kunci nama produk, SKU, atau varian.'],
+                        'category' => ['type' => 'string', 'description' => 'ID, slug, atau nama kategori produk.'],
+                        'low_stock' => ['type' => 'boolean', 'description' => 'Filter hanya barang dengan stok menipis/habis.'],
+                        'include_inactive' => ['type' => 'boolean', 'description' => 'Sertakan produk nonaktif.'],
+                        'per_page' => ['type' => 'integer', 'description' => 'Jumlah hasil maksimal (1-100, default 20).'],
                     ],
-                    'additionalProperties' => false,
                 ],
             ],
             [
@@ -65,35 +59,155 @@ class AgentMcpService
                 'inputSchema' => [
                     'type' => 'object',
                     'properties' => [
-                        'limit' => [
-                            'type' => 'integer',
-                            'description' => 'Batas jumlah produk yang ditampilkan (1-100, default 50).',
-                        ],
+                        'limit' => ['type' => 'integer', 'description' => 'Batas jumlah produk (1-100, default 50).'],
                     ],
-                    'additionalProperties' => false,
                 ],
             ],
+            [
+                'name' => 'create_product',
+                'description' => 'Tambah produk baru ke katalog KeeHub beserta stok awal.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'name' => ['type' => 'string', 'description' => 'Nama produk.'],
+                        'sku' => ['type' => 'string', 'description' => 'SKU produk (otomatis dibuat jika dikosongkan).'],
+                        'category_id' => ['type' => 'integer'],
+                        'category_name' => ['type' => 'string', 'description' => 'Nama kategori (otomatis dicari/dibuat jika category_id kosong).'],
+                        'brand_id' => ['type' => 'integer'],
+                        'brand_name' => ['type' => 'string'],
+                        'price' => ['type' => 'integer', 'description' => 'Harga jual dalam Rupiah.'],
+                        'cost_price' => ['type' => 'integer', 'description' => 'Harga modal dalam Rupiah.'],
+                        'initial_stock' => ['type' => 'integer', 'description' => 'Jumlah stok awal (default 0).'],
+                        'min_stock' => ['type' => 'integer', 'description' => 'Batas minimum peringatan stok (default 2).'],
+                        'warranty' => ['type' => 'string'],
+                        'description' => ['type' => 'string'],
+                        'is_active' => ['type' => 'boolean'],
+                    ],
+                    'required' => ['name', 'price'],
+                ],
+            ],
+            [
+                'name' => 'update_product',
+                'description' => 'Edit data produk (nama, harga, modal, status aktif, kategori, maupun stok).',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'product_id' => ['type' => ['integer', 'string'], 'description' => 'ID produk atau SKU.'],
+                        'sku' => ['type' => 'string'],
+                        'name' => ['type' => 'string'],
+                        'category_id' => ['type' => 'integer'],
+                        'category_name' => ['type' => 'string'],
+                        'brand_name' => ['type' => 'string'],
+                        'price' => ['type' => 'integer'],
+                        'cost_price' => ['type' => 'integer'],
+                        'current_stock' => ['type' => 'integer', 'description' => 'Set jumlah stok langsung ke angka ini.'],
+                        'min_stock' => ['type' => 'integer'],
+                        'warranty' => ['type' => 'string'],
+                        'description' => ['type' => 'string'],
+                        'is_active' => ['type' => 'boolean'],
+                    ],
+                ],
+            ],
+            [
+                'name' => 'update_product_stock',
+                'description' => 'Tambah, kurangi, atau set ulang jumlah stok produk beserta pencatatan mutasi stok.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'product_id' => ['type' => ['integer', 'string'], 'description' => 'ID produk atau SKU.'],
+                        'sku' => ['type' => 'string'],
+                        'action' => [
+                            'type' => 'string',
+                            'enum' => ['in', 'out', 'set', 'adjustment'],
+                            'description' => '"in" (tambah stok masuk), "out" (kurangi stok keluar), "set" (set stok menjadi angka pasti).',
+                        ],
+                        'quantity' => ['type' => 'integer', 'description' => 'Jumlah perubahan atau target stok.'],
+                        'min_stock' => ['type' => 'integer'],
+                        'notes' => ['type' => 'string', 'description' => 'Catatan mutasi stok.'],
+                    ],
+                    'required' => ['quantity'],
+                ],
+            ],
+            [
+                'name' => 'delete_product',
+                'description' => 'Hapus produk dari katalog berdasarkan ID atau SKU.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'product_id' => ['type' => ['integer', 'string'], 'description' => 'ID produk atau SKU.'],
+                        'sku' => ['type' => 'string'],
+                    ],
+                ],
+            ],
+
+            // =================================================================
+            // CUSTOMERS (FULL CRUD)
+            // =================================================================
+            [
+                'name' => 'list_customers',
+                'description' => 'Cari dan lihat daftar pelanggan/klien terdaftar.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'q' => ['type' => 'string', 'description' => 'Cari nama, nomor WhatsApp, atau email.'],
+                        'per_page' => ['type' => 'integer'],
+                    ],
+                ],
+            ],
+            [
+                'name' => 'create_customer',
+                'description' => 'Tambah kontak pelanggan/klien baru.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'name' => ['type' => 'string'],
+                        'whatsapp' => ['type' => 'string'],
+                        'email' => ['type' => 'string'],
+                        'notes' => ['type' => 'string'],
+                    ],
+                    'required' => ['name'],
+                ],
+            ],
+            [
+                'name' => 'update_customer',
+                'description' => 'Edit data kontak pelanggan/klien.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'customer_id' => ['type' => 'integer'],
+                        'name' => ['type' => 'string'],
+                        'whatsapp' => ['type' => 'string'],
+                        'email' => ['type' => 'string'],
+                        'notes' => ['type' => 'string'],
+                    ],
+                    'required' => ['customer_id'],
+                ],
+            ],
+            [
+                'name' => 'delete_customer',
+                'description' => 'Hapus data pelanggan berdasarkan customer_id.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'customer_id' => ['type' => 'integer'],
+                    ],
+                    'required' => ['customer_id'],
+                ],
+            ],
+
+            // =================================================================
+            // ORDERS (FULL CRUD + STATUS)
+            // =================================================================
             [
                 'name' => 'list_orders',
                 'description' => 'Lihat daftar pesanan terbaru beserta data customer, item, dan ringkasan invoice.',
                 'inputSchema' => [
                     'type' => 'object',
                     'properties' => [
-                        'status' => [
-                            'type' => 'string',
-                            'enum' => Order::STATUSES,
-                            'description' => 'Filter berdasarkan status order.',
-                        ],
-                        'q' => [
-                            'type' => 'string',
-                            'description' => 'Cari berdasarkan kode order (ORD-...), nama customer, atau nomor WhatsApp.',
-                        ],
-                        'per_page' => [
-                            'type' => 'integer',
-                            'description' => 'Jumlah hasil per halaman (1-100, default 20).',
-                        ],
+                        'status' => ['type' => 'string', 'enum' => Order::STATUSES],
+                        'q' => ['type' => 'string', 'description' => 'Cari kode order (ORD-...), nama customer, atau WhatsApp.'],
+                        'per_page' => ['type' => 'integer'],
                     ],
-                    'additionalProperties' => false,
                 ],
             ],
             [
@@ -102,163 +216,195 @@ class AgentMcpService
                 'inputSchema' => [
                     'type' => 'object',
                     'properties' => [
-                        'order_id' => [
-                            'type' => ['integer', 'string'],
-                            'description' => 'ID numerik pesanan atau kode pesanan (contoh: "ORD-20261209-0001").',
-                        ],
+                        'order_id' => ['type' => ['integer', 'string'], 'description' => 'ID numerik atau kode ORD-...'],
+                        'code' => ['type' => 'string'],
                     ],
-                    'required' => ['order_id'],
-                    'additionalProperties' => false,
                 ],
             ],
             [
-                'name' => 'list_invoices',
-                'description' => 'Baca SEMUA daftar invoice secara lengkap: mencakup Invoice Project Keetech (/admin/project-invoices, kode INV-KTC-...), Invoice Toko KeeHub (kode INV-...), dan Invoice Servis IT (INV-SVC-...), beserta ringkasan total tagihan, sudah dibayar, dan sisa tagihan.',
+                'name' => 'create_order',
+                'description' => 'Buat pesanan toko baru beserta validasi stok.',
                 'inputSchema' => [
                     'type' => 'object',
                     'properties' => [
-                        'source' => [
-                            'type' => 'string',
-                            'enum' => ['all', 'project', 'store', 'service'],
-                            'description' => 'Sumber invoice: "all" (semua termasuk project-invoices), "project" (khusus Invoice Project Keetech), "store" (khusus toko/order), atau "service". Default: "all".',
-                        ],
-                        'status' => [
-                            'type' => 'string',
-                            'enum' => ['draft', 'unpaid', 'partial', 'paid', 'cancelled', 'void', 'refunded'],
-                            'description' => 'Filter status pembayaran invoice.',
-                        ],
-                        'project_type' => [
-                            'type' => 'string',
-                            'enum' => array_keys(ProjectInvoice::PROJECT_TYPES),
-                            'description' => 'Filter kategori project khusus untuk project invoice.',
-                        ],
-                        'q' => [
-                            'type' => 'string',
-                            'description' => 'Kata kunci pencarian: nomor invoice, nama klien, perusahaan, nama project, atau WhatsApp.',
-                        ],
-                        'per_page' => [
-                            'type' => 'integer',
-                            'description' => 'Jumlah hasil maksimal per halaman (1-100, default 25).',
-                        ],
-                        'page' => [
-                            'type' => 'integer',
-                            'description' => 'Nomor halaman (default 1).',
-                        ],
-                    ],
-                    'additionalProperties' => false,
-                ],
-            ],
-            [
-                'name' => 'get_invoice_status',
-                'description' => 'Cek detail & status pembayaran invoice (mendukung Invoice Project Keetech INV-KTC-..., Invoice Toko INV-..., maupun Servis INV-SVC-...), sisa tagihan, dan link PDF. Jika tanpa invoice_id/code, akan menampilkan semua invoice gabungan sesuai filter.',
-                'inputSchema' => [
-                    'type' => 'object',
-                    'properties' => [
-                        'invoice_id' => [
-                            'type' => ['integer', 'string'],
-                            'description' => 'ID numerik atau kode invoice (contoh: "INV-KTC-20261209-0001" atau "INV-20261209-0001").',
-                        ],
-                        'code' => [
-                            'type' => 'string',
-                            'description' => 'Kode invoice (contoh: "INV-KTC-20261209-0001" atau "INV-20261209-0001").',
-                        ],
-                        'invoice_type' => [
-                            'type' => 'string',
-                            'enum' => ['project', 'store', 'service'],
-                            'description' => 'Tipe invoice jika mencari dengan ID numerik.',
-                        ],
-                        'source' => [
-                            'type' => 'string',
-                            'enum' => ['all', 'project', 'store', 'service'],
-                            'description' => 'Sumber invoice saat mencari daftar (default: "all").',
-                        ],
-                        'status' => [
-                            'type' => 'string',
-                            'enum' => ['draft', 'unpaid', 'partial', 'paid', 'cancelled', 'void', 'refunded'],
-                            'description' => 'Filter status pembayaran jika mencari daftar invoice.',
-                        ],
-                        'q' => [
-                            'type' => 'string',
-                            'description' => 'Cari berdasarkan nama klien/customer, perusahaan, project, atau kode invoice.',
-                        ],
-                    ],
-                    'additionalProperties' => false,
-                ],
-            ],
-            [
-                'name' => 'create_invoice',
-                'description' => 'Buat invoice baru: bisa Invoice Toko KeeHub (INV-..., kurangi stok produk) ATAU Invoice Project Keetech (/admin/project-invoices, INV-KTC-... jika invoice_type="project" atau project_name diisi).',
-                'inputSchema' => [
-                    'type' => 'object',
-                    'properties' => [
-                        'invoice_type' => [
-                            'type' => 'string',
-                            'enum' => ['store', 'project'],
-                            'description' => 'Pilih "project" untuk Invoice Project Keetech (/admin/project-invoices) atau "store" untuk Invoice Toko/Order.',
-                        ],
-                        'order_id' => [
-                            'type' => 'integer',
-                            'description' => 'ID pesanan toko yang sudah ada (khusus invoice_type="store").',
-                        ],
-                        'project_name' => [
-                            'type' => 'string',
-                            'description' => 'Nama project aplikasi/website (wajib jika invoice_type="project").',
-                        ],
-                        'project_type' => [
-                            'type' => 'string',
-                            'enum' => array_keys(ProjectInvoice::PROJECT_TYPES),
-                            'description' => 'Kategori layanan project (website, web_app, mobile_app, system, ecommerce, maintenance, consulting, other).',
-                        ],
-                        'payment_term' => [
-                            'type' => 'string',
-                            'enum' => array_keys(ProjectInvoice::PAYMENT_TERMS),
-                            'description' => 'Termin project (full, dp, termin_2, pelunasan, monthly, custom).',
-                        ],
-                        'payment_term_label' => [
-                            'type' => 'string',
-                            'description' => 'Label termin khusus (contoh: "DP 50% di awal").',
-                        ],
-                        'customer_id' => [
-                            'type' => 'integer',
-                            'description' => 'ID customer terdaftar (opsional).',
-                        ],
-                        'customer_name' => [
-                            'type' => 'string',
-                            'description' => 'Nama customer untuk invoice toko.',
-                        ],
-                        'customer_whatsapp' => [
-                            'type' => 'string',
-                            'description' => 'Nomor WhatsApp customer untuk invoice toko.',
-                        ],
-                        'client_name' => [
-                            'type' => 'string',
-                            'description' => 'Nama klien / PIC untuk project invoice.',
-                        ],
-                        'client_company' => [
-                            'type' => 'string',
-                            'description' => 'Nama perusahaan / instansi klien untuk project invoice.',
-                        ],
-                        'client_phone' => [
-                            'type' => 'string',
-                            'description' => 'Nomor WhatsApp / telepon klien project.',
-                        ],
-                        'client_email' => [
-                            'type' => 'string',
-                        ],
-                        'client_address' => [
-                            'type' => 'string',
-                        ],
+                        'customer_id' => ['type' => 'integer'],
+                        'customer_name' => ['type' => 'string'],
+                        'customer_whatsapp' => ['type' => 'string'],
+                        'channel' => ['type' => 'string', 'enum' => Order::CHANNELS],
+                        'discount' => ['type' => 'integer'],
+                        'shipping_cost' => ['type' => 'integer'],
+                        'shipping_name' => ['type' => 'string'],
+                        'shipping_phone' => ['type' => 'string'],
+                        'shipping_address' => ['type' => 'string'],
+                        'notes' => ['type' => 'string'],
+                        'confirm' => ['type' => 'boolean', 'description' => 'Langsung konfirmasi order & kurangi stok.'],
                         'items' => [
                             'type' => 'array',
-                            'description' => 'Daftar item produk, modul fitur, atau jasa.',
                             'items' => [
                                 'type' => 'object',
                                 'properties' => [
                                     'product_id' => ['type' => 'integer'],
-                                    'item_type' => [
-                                        'type' => 'string',
-                                        'enum' => ['product', 'build', 'service', 'labor', 'customer_owned'],
-                                    ],
+                                    'item_type' => ['type' => 'string'],
+                                    'name' => ['type' => 'string'],
+                                    'quantity' => ['type' => 'integer', 'minimum' => 1],
+                                    'price' => ['type' => 'integer'],
+                                ],
+                                'required' => ['quantity'],
+                            ],
+                        ],
+                    ],
+                    'required' => ['items'],
+                ],
+            ],
+            [
+                'name' => 'update_order',
+                'description' => 'Edit data pesanan (alamat, ongkir, diskon, catatan, status, maupun daftar item) dan hitung ulang total otomatis.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'order_id' => ['type' => ['integer', 'string'], 'description' => 'ID numerik atau kode ORD-...'],
+                        'code' => ['type' => 'string'],
+                        'customer_id' => ['type' => 'integer'],
+                        'status' => ['type' => 'string'],
+                        'discount' => ['type' => 'integer'],
+                        'shipping_cost' => ['type' => 'integer'],
+                        'shipping_name' => ['type' => 'string'],
+                        'shipping_phone' => ['type' => 'string'],
+                        'shipping_address' => ['type' => 'string'],
+                        'notes' => ['type' => 'string'],
+                        'items' => ['type' => 'array'],
+                    ],
+                ],
+            ],
+            [
+                'name' => 'update_order_status',
+                'description' => 'Ubah status pesanan (pending, confirmed, processing, ready, shipped, completed, cancelled) dengan pengelolaan stok otomatis.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'order_id' => ['type' => ['integer', 'string'], 'description' => 'ID numerik atau kode ORD-...'],
+                        'code' => ['type' => 'string'],
+                        'status' => [
+                            'type' => 'string',
+                            'description' => 'Status baru: pending, confirmed, processing, ready, shipped, completed, atau cancelled.',
+                        ],
+                        'notes' => ['type' => 'string'],
+                    ],
+                    'required' => ['status'],
+                ],
+            ],
+            [
+                'name' => 'delete_order',
+                'description' => 'Hapus pesanan dan kembalikan stok yang sudah terpotong secara otomatis.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'order_id' => ['type' => ['integer', 'string'], 'description' => 'ID numerik atau kode ORD-...'],
+                        'code' => ['type' => 'string'],
+                    ],
+                ],
+            ],
+
+            // =================================================================
+            // INVOICES & KEETECH PROJECT INVOICES (UNIFIED READ + FULL CRUD)
+            // =================================================================
+            [
+                'name' => 'list_invoices',
+                'description' => 'Baca SEMUA daftar invoice secara lengkap: mencakup Invoice Project Keetech (/admin/project-invoices, kode INV-KTC-...), Invoice Toko KeeHub (INV-...), dan Invoice Servis IT (INV-SVC-...), beserta ringkasan piutang.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'source' => [
+                            'type' => 'string',
+                            'enum' => ['all', 'project', 'store', 'service'],
+                            'description' => 'Default: "all" (menampilkan semua termasuk project-invoices).',
+                        ],
+                        'status' => ['type' => 'string'],
+                        'project_type' => ['type' => 'string', 'enum' => array_keys(ProjectInvoice::PROJECT_TYPES)],
+                        'q' => ['type' => 'string'],
+                        'per_page' => ['type' => 'integer'],
+                        'page' => ['type' => 'integer'],
+                    ],
+                ],
+            ],
+            [
+                'name' => 'get_invoice_status',
+                'description' => 'Cek detail & status pembayaran invoice (INV-KTC-..., INV-..., maupun INV-SVC-...), sisa tagihan, dan link PDF.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'invoice_id' => ['type' => ['integer', 'string']],
+                        'code' => ['type' => 'string'],
+                        'invoice_type' => ['type' => 'string', 'enum' => ['project', 'store', 'service']],
+                        'source' => ['type' => 'string', 'enum' => ['all', 'project', 'store', 'service']],
+                        'status' => ['type' => 'string'],
+                        'q' => ['type' => 'string'],
+                    ],
+                ],
+            ],
+            [
+                'name' => 'create_invoice',
+                'description' => 'Buat invoice baru: bisa Invoice Toko KeeHub (INV-..., kurangi stok) ATAU Invoice Project Keetech (/admin/project-invoices, INV-KTC-... jika invoice_type="project" atau project_name diisi).',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'invoice_type' => ['type' => 'string', 'enum' => ['store', 'project']],
+                        'order_id' => ['type' => 'integer'],
+                        'project_name' => ['type' => 'string'],
+                        'project_type' => ['type' => 'string', 'enum' => array_keys(ProjectInvoice::PROJECT_TYPES)],
+                        'payment_term' => ['type' => 'string', 'enum' => array_keys(ProjectInvoice::PAYMENT_TERMS)],
+                        'payment_term_label' => ['type' => 'string'],
+                        'customer_id' => ['type' => 'integer'],
+                        'customer_name' => ['type' => 'string'],
+                        'customer_whatsapp' => ['type' => 'string'],
+                        'client_name' => ['type' => 'string'],
+                        'client_company' => ['type' => 'string'],
+                        'client_phone' => ['type' => 'string'],
+                        'client_email' => ['type' => 'string'],
+                        'client_address' => ['type' => 'string'],
+                        'items' => ['type' => 'array'],
+                        'discount' => ['type' => 'integer'],
+                        'tax' => ['type' => 'integer'],
+                        'shipping' => ['type' => 'integer'],
+                        'paid_amount' => ['type' => 'integer'],
+                        'status' => ['type' => 'string'],
+                        'invoice_date' => ['type' => 'string'],
+                        'due_date' => ['type' => 'string'],
+                        'notes' => ['type' => 'string'],
+                        'terms' => ['type' => 'string'],
+                        'deduct_stock' => ['type' => 'boolean'],
+                    ],
+                ],
+            ],
+            [
+                'name' => 'create_project_invoice',
+                'description' => 'Buat Invoice Project (KEETECH IT SOLUTION) baru di /admin/project-invoices (kode INV-KTC-...) lengkap dengan scope pekerjaan, termin, dan link PDF.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'project_name' => ['type' => 'string'],
+                        'project_type' => ['type' => 'string', 'enum' => array_keys(ProjectInvoice::PROJECT_TYPES)],
+                        'client_name' => ['type' => 'string'],
+                        'client_company' => ['type' => 'string'],
+                        'client_phone' => ['type' => 'string'],
+                        'client_email' => ['type' => 'string'],
+                        'client_address' => ['type' => 'string'],
+                        'customer_id' => ['type' => 'integer'],
+                        'payment_term' => ['type' => 'string', 'enum' => array_keys(ProjectInvoice::PAYMENT_TERMS)],
+                        'payment_term_label' => ['type' => 'string'],
+                        'invoice_date' => ['type' => 'string'],
+                        'due_date' => ['type' => 'string'],
+                        'discount' => ['type' => 'integer'],
+                        'tax' => ['type' => 'integer'],
+                        'paid_amount' => ['type' => 'integer'],
+                        'status' => ['type' => 'string'],
+                        'notes' => ['type' => 'string'],
+                        'terms' => ['type' => 'string'],
+                        'items' => [
+                            'type' => 'array',
+                            'items' => [
+                                'type' => 'object',
+                                'properties' => [
                                     'item_name' => ['type' => 'string'],
                                     'name' => ['type' => 'string'],
                                     'description' => ['type' => 'string'],
@@ -268,210 +414,48 @@ class AgentMcpService
                                 ],
                             ],
                         ],
-                        'discount' => ['type' => 'integer'],
-                        'tax' => ['type' => 'integer'],
-                        'shipping' => ['type' => 'integer'],
-                        'paid_amount' => ['type' => 'integer'],
-                        'status' => [
-                            'type' => 'string',
-                            'enum' => ['draft', 'unpaid', 'partial', 'paid', 'cancelled'],
-                        ],
-                        'invoice_date' => ['type' => 'string', 'description' => 'Format YYYY-MM-DD'],
-                        'due_date' => ['type' => 'string', 'description' => 'Format YYYY-MM-DD'],
-                        'notes' => ['type' => 'string'],
-                        'terms' => ['type' => 'string'],
-                        'deduct_stock' => ['type' => 'boolean'],
-                    ],
-                    'additionalProperties' => false,
-                ],
-            ],
-            [
-                'name' => 'create_project_invoice',
-                'description' => 'Buat Invoice Project (KEETECH IT SOLUTION) baru di halaman /admin/project-invoices (kode INV-KTC-...) lengkap dengan rincian scope pekerjaan, termin, dan link PDF.',
-                'inputSchema' => [
-                    'type' => 'object',
-                    'properties' => [
-                        'project_name' => [
-                            'type' => 'string',
-                            'description' => 'Nama project / layanan IT (contoh: "Pengembangan Website Profil & POS").',
-                        ],
-                        'project_type' => [
-                            'type' => 'string',
-                            'enum' => array_keys(ProjectInvoice::PROJECT_TYPES),
-                            'description' => 'Kategori project (default: "website").',
-                        ],
-                        'client_name' => [
-                            'type' => 'string',
-                            'description' => 'Nama klien / PIC (contoh: "Bpk. Budi Santoso").',
-                        ],
-                        'client_company' => [
-                            'type' => 'string',
-                            'description' => 'Nama perusahaan / instansi klien (opsional).',
-                        ],
-                        'client_phone' => [
-                            'type' => 'string',
-                            'description' => 'Nomor WhatsApp / HP klien.',
-                        ],
-                        'client_email' => [
-                            'type' => 'string',
-                            'description' => 'Email klien.',
-                        ],
-                        'client_address' => [
-                            'type' => 'string',
-                            'description' => 'Alamat klien / kantor.',
-                        ],
-                        'customer_id' => [
-                            'type' => 'integer',
-                            'description' => 'ID customer terdaftar (opsional).',
-                        ],
-                        'payment_term' => [
-                            'type' => 'string',
-                            'enum' => array_keys(ProjectInvoice::PAYMENT_TERMS),
-                            'description' => 'Tahapan termin pembayaran (full, dp, termin_2, pelunasan, monthly, custom).',
-                        ],
-                        'payment_term_label' => [
-                            'type' => 'string',
-                            'description' => 'Keterangan termin khusus (contoh: "DP 50% sebelum pengerjaan").',
-                        ],
-                        'invoice_date' => [
-                            'type' => 'string',
-                            'description' => 'Tanggal invoice YYYY-MM-DD (default hari ini).',
-                        ],
-                        'due_date' => [
-                            'type' => 'string',
-                            'description' => 'Tanggal jatuh tempo YYYY-MM-DD (default +14 hari).',
-                        ],
-                        'discount' => [
-                            'type' => 'integer',
-                            'description' => 'Potongan diskon dalam Rupiah (default 0).',
-                        ],
-                        'tax' => [
-                            'type' => 'integer',
-                            'description' => 'PPN / pajak dalam Rupiah (default 0).',
-                        ],
-                        'paid_amount' => [
-                            'type' => 'integer',
-                            'description' => 'Nominal yang sudah dibayar / DP masuk dalam Rupiah (default 0).',
-                        ],
-                        'status' => [
-                            'type' => 'string',
-                            'enum' => array_keys(ProjectInvoice::STATUSES),
-                            'description' => 'Status pembayaran (draft, unpaid, partial, paid, cancelled).',
-                        ],
-                        'notes' => [
-                            'type' => 'string',
-                            'description' => 'Catatan tambahan / SLA garansi.',
-                        ],
-                        'terms' => [
-                            'type' => 'string',
-                            'description' => 'Syarat & ketentuan project (otomatis terisi default Keetech jika dikosongkan).',
-                        ],
-                        'items' => [
-                            'type' => 'array',
-                            'description' => 'Daftar modul / pekerjaan yang ditagihkan.',
-                            'items' => [
-                                'type' => 'object',
-                                'properties' => [
-                                    'item_name' => [
-                                        'type' => 'string',
-                                        'description' => 'Nama modul / fitur / jasa.',
-                                    ],
-                                    'description' => [
-                                        'type' => 'string',
-                                        'description' => 'Rincian ruang lingkup pekerjaan (opsional).',
-                                    ],
-                                    'quantity' => [
-                                        'type' => 'integer',
-                                        'minimum' => 1,
-                                    ],
-                                    'unit' => [
-                                        'type' => 'string',
-                                        'description' => 'Satuan (contoh: Paket, Modul, Bulan, Unit). Default: Paket.',
-                                    ],
-                                    'price' => [
-                                        'type' => 'integer',
-                                        'description' => 'Harga satuan dalam Rupiah.',
-                                    ],
-                                ],
-                                'required' => ['item_name', 'price'],
-                            ],
-                        ],
                     ],
                     'required' => ['project_name', 'client_name', 'items'],
-                    'additionalProperties' => false,
                 ],
             ],
             [
                 'name' => 'update_invoice_status',
-                'description' => 'Ubah status pembayaran invoice (baik Invoice Project Keetech INV-KTC-... maupun Invoice Toko INV-...) menjadi paid (Lunas), partial (DP/Sebagian), unpaid, draft, cancelled, atau void.',
+                'description' => 'Ubah status pembayaran invoice apa pun (INV-KTC-..., INV-..., maupun INV-SVC-...) menjadi paid/lunas, partial/dp, unpaid/belum lunas, draft, cancelled/batal, atau void.',
                 'inputSchema' => [
                     'type' => 'object',
                     'properties' => [
-                        'invoice_id' => [
-                            'type' => ['integer', 'string'],
-                            'description' => 'Kode invoice (contoh: "INV-KTC-20261209-0001" atau "INV-20261209-0001") atau ID numerik.',
-                        ],
-                        'invoice_type' => [
-                            'type' => 'string',
-                            'enum' => ['project', 'store'],
-                            'description' => 'Tipe invoice jika mengirim ID numerik (otomatis terdeteksi jika memakai kode INV-KTC-... atau INV-...).',
-                        ],
+                        'invoice_id' => ['type' => ['integer', 'string'], 'description' => 'Kode invoice (INV-KTC-..., INV-..., INV-SVC-...) atau ID numerik.'],
+                        'code' => ['type' => 'string', 'description' => 'Alias kode invoice.'],
+                        'invoice_type' => ['type' => 'string', 'enum' => ['project', 'store', 'service']],
                         'status' => [
                             'type' => 'string',
-                            'enum' => ['draft', 'unpaid', 'partial', 'paid', 'cancelled', 'void', 'refunded'],
-                            'description' => 'Status baru untuk invoice.',
+                            'description' => 'Status baru: paid (lunas), partial (DP), unpaid (belum lunas), draft, cancelled (batal), void, atau refunded.',
                         ],
-                        'paid_amount' => [
-                            'type' => 'integer',
-                            'description' => 'Total nominal yang sudah dibayar (otomatis diset penuh = total jika status="paid" dan dikosongkan).',
-                        ],
-                        'payment_method' => [
-                            'type' => 'string',
-                            'enum' => Payment::METHODS,
-                            'description' => 'Metode pembayaran untuk pencatatan payment invoice toko (default: transfer).',
-                        ],
-                        'payment_reference' => [
-                            'type' => 'string',
-                            'description' => 'Nomor referensi bukti transfer (opsional).',
-                        ],
-                        'notes' => [
-                            'type' => 'string',
-                            'description' => 'Catatan perubahan status.',
-                        ],
+                        'paid_amount' => ['type' => 'integer', 'description' => 'Total nominal yang sudah dibayar.'],
+                        'payment_method' => ['type' => 'string', 'enum' => Payment::METHODS],
+                        'payment_reference' => ['type' => 'string'],
+                        'notes' => ['type' => 'string'],
                     ],
-                    'required' => ['invoice_id', 'status'],
-                    'additionalProperties' => false,
+                    'required' => ['status'],
                 ],
             ],
             [
                 'name' => 'update_invoice',
-                'description' => 'Edit / update data lengkap invoice beserta daftar item (mendukung Invoice Project Keetech INV-KTC-... dan Invoice Toko INV-...), serta hitung ulang total otomatis.',
+                'description' => 'Edit / revisi data invoice beserta daftar item (mendukung INV-KTC-..., INV-..., dan INV-SVC-...) serta hitung ulang total otomatis.',
                 'inputSchema' => [
                     'type' => 'object',
                     'properties' => [
-                        'invoice_id' => [
-                            'type' => ['integer', 'string'],
-                            'description' => 'Kode invoice (INV-KTC-... atau INV-...) atau ID numerik.',
-                        ],
-                        'invoice_type' => [
-                            'type' => 'string',
-                            'enum' => ['project', 'store'],
-                            'description' => 'Tipe invoice jika menggunakan ID numerik.',
-                        ],
+                        'invoice_id' => ['type' => ['integer', 'string'], 'description' => 'Kode invoice atau ID numerik.'],
+                        'code' => ['type' => 'string'],
+                        'invoice_type' => ['type' => 'string', 'enum' => ['project', 'store', 'service']],
                         'project_name' => ['type' => 'string'],
-                        'project_type' => [
-                            'type' => 'string',
-                            'enum' => array_keys(ProjectInvoice::PROJECT_TYPES),
-                        ],
+                        'project_type' => ['type' => 'string'],
                         'client_name' => ['type' => 'string'],
                         'client_company' => ['type' => 'string'],
                         'client_phone' => ['type' => 'string'],
                         'client_email' => ['type' => 'string'],
                         'client_address' => ['type' => 'string'],
-                        'payment_term' => [
-                            'type' => 'string',
-                            'enum' => array_keys(ProjectInvoice::PAYMENT_TERMS),
-                        ],
+                        'payment_term' => ['type' => 'string'],
                         'payment_term_label' => ['type' => 'string'],
                         'invoice_date' => ['type' => 'string'],
                         'due_date' => ['type' => 'string'],
@@ -479,56 +463,109 @@ class AgentMcpService
                         'tax' => ['type' => 'integer'],
                         'shipping' => ['type' => 'integer'],
                         'paid_amount' => ['type' => 'integer'],
-                        'status' => [
-                            'type' => 'string',
-                            'enum' => ['draft', 'unpaid', 'partial', 'paid', 'cancelled', 'void', 'refunded'],
-                        ],
+                        'status' => ['type' => 'string'],
                         'notes' => ['type' => 'string'],
                         'terms' => ['type' => 'string'],
-                        'items' => [
-                            'type' => 'array',
-                            'description' => 'Jika dikirim, daftar item invoice akan diganti dengan daftar item baru ini dan total dihitung ulang.',
-                            'items' => [
-                                'type' => 'object',
-                                'properties' => [
-                                    'product_id' => ['type' => 'integer'],
-                                    'item_type' => ['type' => 'string'],
-                                    'item_name' => ['type' => 'string'],
-                                    'name' => ['type' => 'string'],
-                                    'description' => ['type' => 'string'],
-                                    'quantity' => ['type' => 'integer', 'minimum' => 1],
-                                    'unit' => ['type' => 'string'],
-                                    'price' => ['type' => 'integer'],
-                                ],
-                            ],
-                        ],
+                        'items' => ['type' => 'array'],
                     ],
-                    'required' => ['invoice_id'],
-                    'additionalProperties' => false,
                 ],
             ],
             [
                 'name' => 'delete_invoice',
-                'description' => 'Hapus invoice (mendukung Invoice Project Keetech INV-KTC-... maupun Invoice Toko INV-...).',
+                'description' => 'Hapus invoice (mendukung INV-KTC-..., INV-..., maupun INV-SVC-...).',
                 'inputSchema' => [
                     'type' => 'object',
                     'properties' => [
-                        'invoice_id' => [
-                            'type' => ['integer', 'string'],
-                            'description' => 'Kode invoice (INV-KTC-... atau INV-...) atau ID numerik.',
-                        ],
-                        'invoice_type' => [
-                            'type' => 'string',
-                            'enum' => ['project', 'store'],
-                            'description' => 'Tipe invoice jika menggunakan ID numerik.',
-                        ],
-                        'cancel_order' => [
-                            'type' => 'boolean',
-                            'description' => 'Khusus invoice toko: batalkan order terkait & kembalikan stok (default: true).',
-                        ],
+                        'invoice_id' => ['type' => ['integer', 'string'], 'description' => 'Kode invoice atau ID numerik.'],
+                        'code' => ['type' => 'string'],
+                        'invoice_type' => ['type' => 'string', 'enum' => ['project', 'store', 'service']],
+                        'cancel_order' => ['type' => 'boolean'],
                     ],
-                    'required' => ['invoice_id'],
-                    'additionalProperties' => false,
+                ],
+            ],
+
+            // =================================================================
+            // IT SERVICES (/admin/services — FULL CRUD + STATUS)
+            // =================================================================
+            [
+                'name' => 'list_services',
+                'description' => 'Lihat daftar tiket servis IT (/admin/services, kode SVC-... / INV-SVC-...).',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'status' => ['type' => 'string'],
+                        'q' => ['type' => 'string', 'description' => 'Cari kode SVC-..., INV-SVC-..., perangkat, atau nama pelanggan.'],
+                        'per_page' => ['type' => 'integer'],
+                    ],
+                ],
+            ],
+            [
+                'name' => 'create_service',
+                'description' => 'Buat tiket servis IT baru (/admin/services) beserta estimasi biaya dan daftar item jasa/sparepart.',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'customer_id' => ['type' => 'integer'],
+                        'customer_name' => ['type' => 'string'],
+                        'customer_whatsapp' => ['type' => 'string'],
+                        'company_name' => ['type' => 'string'],
+                        'service_type' => ['type' => 'string'],
+                        'device_name' => ['type' => 'string', 'description' => 'Nama perangkat (contoh: "Laptop Asus ROG G14").'],
+                        'serial_number' => ['type' => 'string'],
+                        'device_specs' => ['type' => 'string'],
+                        'completeness' => ['type' => 'string'],
+                        'problem_description' => ['type' => 'string'],
+                        'diagnosis' => ['type' => 'string'],
+                        'estimated_cost' => ['type' => 'integer'],
+                        'status' => ['type' => 'string', 'enum' => Service::STATUSES],
+                        'notes' => ['type' => 'string'],
+                        'items' => ['type' => 'array'],
+                    ],
+                    'required' => ['device_name'],
+                ],
+            ],
+            [
+                'name' => 'update_service',
+                'description' => 'Edit data servis IT (diagnosa, keluhan, biaya, daftar item sparepart/jasa, atau status).',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'service_id' => ['type' => ['integer', 'string'], 'description' => 'ID, kode SVC-..., atau INV-SVC-...'],
+                        'code' => ['type' => 'string'],
+                        'device_name' => ['type' => 'string'],
+                        'company_name' => ['type' => 'string'],
+                        'problem_description' => ['type' => 'string'],
+                        'diagnosis' => ['type' => 'string'],
+                        'estimated_cost' => ['type' => 'integer'],
+                        'status' => ['type' => 'string'],
+                        'notes' => ['type' => 'string'],
+                        'items' => ['type' => 'array'],
+                    ],
+                ],
+            ],
+            [
+                'name' => 'update_service_status',
+                'description' => 'Ubah status pengerjaan servis IT (received, checking, waiting_approval, processing, testing, ready, completed, cancelled).',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'service_id' => ['type' => ['integer', 'string'], 'description' => 'ID, kode SVC-..., atau INV-SVC-...'],
+                        'code' => ['type' => 'string'],
+                        'status' => ['type' => 'string'],
+                        'notes' => ['type' => 'string'],
+                    ],
+                    'required' => ['status'],
+                ],
+            ],
+            [
+                'name' => 'delete_service',
+                'description' => 'Hapus tiket servis IT berdasarkan ID atau kode SVC-...',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'service_id' => ['type' => ['integer', 'string']],
+                        'code' => ['type' => 'string'],
+                    ],
                 ],
             ],
         ];
@@ -557,17 +594,44 @@ class AgentMcpService
     public function executeTool(string $name, array $arguments = []): array
     {
         return match ($name) {
+            // Products & Stock
             'search_products_stock' => $this->handleSearchProductsStock($arguments),
             'get_low_stock_alerts' => $this->handleGetLowStockAlerts($arguments),
+            'create_product' => ['product' => $this->crudService->createProduct($arguments)],
+            'update_product' => $this->handleUpdateProduct($arguments),
+            'update_product_stock' => $this->handleUpdateProductStock($arguments),
+            'delete_product' => $this->handleDeleteProduct($arguments),
+
+            // Customers
+            'list_customers' => $this->handleListCustomers($arguments),
+            'create_customer' => ['customer' => $this->crudService->formatCustomer($this->crudService->createCustomer($arguments))],
+            'update_customer' => $this->handleUpdateCustomer($arguments),
+            'delete_customer' => ['deleted' => $this->crudService->deleteCustomer($this->requireId($arguments, ['customer_id', 'id'], 'customer_id'))],
+
+            // Orders
             'list_orders' => $this->handleListOrders($arguments),
             'get_order_detail' => $this->handleGetOrderDetail($arguments),
+            'create_order' => ['order' => $this->agentApi->formatOrder($this->agentApi->createOrder($arguments))],
+            'update_order' => $this->handleUpdateOrder($arguments),
+            'update_order_status' => $this->handleUpdateOrderStatus($arguments),
+            'delete_order' => ['deleted' => $this->crudService->deleteOrder($this->requireId($arguments, ['order_id', 'code', 'id'], 'order_id'))],
+
+            // Invoices & Project Invoices
             'list_invoices' => $this->handleListInvoices($arguments),
             'get_invoice_status' => $this->handleGetInvoiceStatus($arguments),
             'create_invoice' => $this->handleCreateInvoice($arguments),
-            'create_project_invoice' => $this->handleCreateProjectInvoice($arguments),
+            'create_project_invoice' => ['invoice' => $this->invoiceService->formatProjectInvoice($this->invoiceService->createProjectInvoice($arguments))],
             'update_invoice_status' => $this->handleUpdateInvoiceStatus($arguments),
             'update_invoice' => $this->handleUpdateInvoice($arguments),
             'delete_invoice' => $this->handleDeleteInvoice($arguments),
+
+            // IT Services
+            'list_services' => $this->handleListServices($arguments),
+            'create_service' => ['service' => $this->crudService->formatService($this->crudService->createService($arguments))],
+            'update_service' => $this->handleUpdateService($arguments),
+            'update_service_status' => $this->handleUpdateServiceStatus($arguments),
+            'delete_service' => ['deleted' => $this->crudService->deleteService($this->requireId($arguments, ['service_id', 'code', 'id'], 'service_id'))],
+
             default => throw new InvalidArgumentException("Unknown MCP tool: {$name}"),
         };
     }
@@ -614,6 +678,78 @@ class AgentMcpService
      * @param  array<string, mixed>  $arguments
      * @return array<string, mixed>
      */
+    private function handleUpdateProduct(array $arguments): array
+    {
+        $identifier = $this->requireId($arguments, ['product_id', 'id', 'sku'], 'product_id');
+        $payload = collect($arguments)->except(['product_id', 'id'])->all();
+
+        return [
+            'product' => $this->crudService->updateProduct($identifier, $payload),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     * @return array<string, mixed>
+     */
+    private function handleUpdateProductStock(array $arguments): array
+    {
+        $identifier = $this->requireId($arguments, ['product_id', 'sku', 'id'], 'product_id');
+
+        return $this->crudService->updateProductStock($identifier, $arguments);
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     * @return array<string, mixed>
+     */
+    private function handleDeleteProduct(array $arguments): array
+    {
+        $identifier = $this->requireId($arguments, ['product_id', 'sku', 'id'], 'product_id');
+
+        return [
+            'deleted' => $this->crudService->deleteProduct($identifier),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     * @return array<string, mixed>
+     */
+    private function handleListCustomers(array $arguments): array
+    {
+        $paginator = $this->crudService->listCustomers($arguments);
+        $customers = collect($paginator->items())
+            ->map(fn (Customer $customer): array => $this->crudService->formatCustomer($customer))
+            ->values()
+            ->all();
+
+        return [
+            'customers' => $customers,
+            'total' => $paginator->total(),
+            'current_page' => $paginator->currentPage(),
+            'per_page' => $paginator->perPage(),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     * @return array<string, mixed>
+     */
+    private function handleUpdateCustomer(array $arguments): array
+    {
+        $id = $this->requireId($arguments, ['customer_id', 'id'], 'customer_id');
+        $payload = collect($arguments)->except(['customer_id', 'id'])->all();
+
+        return [
+            'customer' => $this->crudService->formatCustomer($this->crudService->updateCustomer($id, $payload)),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     * @return array<string, mixed>
+     */
     private function handleListOrders(array $arguments): array
     {
         $paginator = $this->agentApi->listOrders($arguments);
@@ -636,11 +772,7 @@ class AgentMcpService
      */
     private function handleGetOrderDetail(array $arguments): array
     {
-        $identifier = $arguments['order_id'] ?? $arguments['code'] ?? null;
-        if ($identifier === null || trim((string) $identifier) === '') {
-            throw new \DomainException('Parameter order_id wajib diisi.');
-        }
-
+        $identifier = $this->requireId($arguments, ['order_id', 'code', 'id'], 'order_id');
         $order = $this->agentApi->getOrderDetail($identifier);
         $formatted = $this->agentApi->formatOrder($order);
         $formatted['status_history'] = $order->statusHistory->map(fn ($entry): array => [
@@ -652,6 +784,35 @@ class AgentMcpService
 
         return [
             'order' => $formatted,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     * @return array<string, mixed>
+     */
+    private function handleUpdateOrder(array $arguments): array
+    {
+        $identifier = $this->requireId($arguments, ['order_id', 'code', 'id'], 'order_id');
+        $payload = collect($arguments)->except(['order_id', 'code', 'id'])->all();
+        $updated = $this->crudService->updateOrder($identifier, $payload);
+
+        return [
+            'order' => $this->agentApi->formatOrder($updated),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     * @return array<string, mixed>
+     */
+    private function handleUpdateOrderStatus(array $arguments): array
+    {
+        $identifier = $this->requireId($arguments, ['order_id', 'code', 'id'], 'order_id');
+        $updated = $this->crudService->updateOrderStatus($identifier, $arguments);
+
+        return [
+            'order' => $this->agentApi->formatOrder($updated),
         ];
     }
 
@@ -678,7 +839,7 @@ class AgentMcpService
      */
     private function handleGetInvoiceStatus(array $arguments): array
     {
-        $identifier = $arguments['invoice_id'] ?? $arguments['code'] ?? null;
+        $identifier = $arguments['invoice_id'] ?? $arguments['code'] ?? $arguments['id'] ?? null;
 
         if ($identifier !== null && trim((string) $identifier) !== '') {
             return [
@@ -722,40 +883,13 @@ class AgentMcpService
      * @param  array<string, mixed>  $arguments
      * @return array<string, mixed>
      */
-    private function handleCreateProjectInvoice(array $arguments): array
-    {
-        $projectInvoice = $this->invoiceService->createProjectInvoice($arguments);
-
-        return [
-            'invoice' => $this->invoiceService->formatProjectInvoice($projectInvoice),
-        ];
-    }
-
-    /**
-     * @param  array<string, mixed>  $arguments
-     * @return array<string, mixed>
-     */
     private function handleUpdateInvoiceStatus(array $arguments): array
     {
-        $identifier = $arguments['invoice_id'] ?? $arguments['code'] ?? null;
-        if ($identifier === null || trim((string) $identifier) === '') {
-            throw new \DomainException('Parameter invoice_id wajib diisi.');
-        }
-
+        $identifier = $this->requireId($arguments, ['invoice_id', 'code', 'id'], 'invoice_id');
         $explicitType = $arguments['invoice_type'] ?? null;
 
-        if ($this->invoiceService->isProjectTarget($identifier, $explicitType)) {
-            $updated = $this->invoiceService->updateProjectInvoiceStatus($identifier, $arguments);
-
-            return [
-                'invoice' => $this->invoiceService->formatProjectInvoice($updated),
-            ];
-        }
-
-        $updated = $this->invoiceService->updateStoreInvoiceStatus($identifier, $arguments);
-
         return [
-            'invoice' => $this->invoiceService->formatStoreInvoiceUnified($updated),
+            'invoice' => $this->invoiceService->updateAnyInvoiceStatusFormatted($identifier, $arguments, $explicitType),
         ];
     }
 
@@ -765,26 +899,12 @@ class AgentMcpService
      */
     private function handleUpdateInvoice(array $arguments): array
     {
-        $identifier = $arguments['invoice_id'] ?? $arguments['code'] ?? null;
-        if ($identifier === null || trim((string) $identifier) === '') {
-            throw new \DomainException('Parameter invoice_id wajib diisi.');
-        }
-
+        $identifier = $this->requireId($arguments, ['invoice_id', 'code', 'id'], 'invoice_id');
         $explicitType = $arguments['invoice_type'] ?? null;
-        $payload = collect($arguments)->except(['invoice_id', 'code', 'invoice_type'])->all();
-
-        if ($this->invoiceService->isProjectTarget($identifier, $explicitType)) {
-            $updated = $this->invoiceService->updateProjectInvoice($identifier, $payload);
-
-            return [
-                'invoice' => $this->invoiceService->formatProjectInvoice($updated),
-            ];
-        }
-
-        $updated = $this->invoiceService->updateStoreInvoice($identifier, $payload);
+        $payload = collect($arguments)->except(['invoice_id', 'code', 'id', 'invoice_type'])->all();
 
         return [
-            'invoice' => $this->invoiceService->formatStoreInvoiceUnified($updated),
+            'invoice' => $this->invoiceService->updateAnyInvoiceFormatted($identifier, $payload, $explicitType),
         ];
     }
 
@@ -794,25 +914,77 @@ class AgentMcpService
      */
     private function handleDeleteInvoice(array $arguments): array
     {
-        $identifier = $arguments['invoice_id'] ?? $arguments['code'] ?? null;
-        if ($identifier === null || trim((string) $identifier) === '') {
-            throw new \DomainException('Parameter invoice_id wajib diisi.');
-        }
-
+        $identifier = $this->requireId($arguments, ['invoice_id', 'code', 'id'], 'invoice_id');
         $explicitType = $arguments['invoice_type'] ?? null;
-
-        if ($this->invoiceService->isProjectTarget($identifier, $explicitType)) {
-            return [
-                'deleted' => $this->invoiceService->deleteProjectInvoice($identifier),
-            ];
-        }
-
         $cancelOrder = array_key_exists('cancel_order', $arguments)
             ? (bool) $arguments['cancel_order']
             : true;
 
         return [
-            'deleted' => $this->invoiceService->deleteStoreInvoice($identifier, $cancelOrder),
+            'deleted' => $this->invoiceService->deleteAnyInvoice($identifier, $explicitType, $cancelOrder),
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     * @return array<string, mixed>
+     */
+    private function handleListServices(array $arguments): array
+    {
+        $paginator = $this->crudService->listServices($arguments);
+        $services = collect($paginator->items())
+            ->map(fn (Service $service): array => $this->crudService->formatService($service))
+            ->values()
+            ->all();
+
+        return [
+            'services' => $services,
+            'total' => $paginator->total(),
+            'current_page' => $paginator->currentPage(),
+            'per_page' => $paginator->perPage(),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     * @return array<string, mixed>
+     */
+    private function handleUpdateService(array $arguments): array
+    {
+        $identifier = $this->requireId($arguments, ['service_id', 'code', 'id'], 'service_id');
+        $payload = collect($arguments)->except(['service_id', 'code', 'id'])->all();
+
+        return [
+            'service' => $this->crudService->formatService($this->crudService->updateService($identifier, $payload)),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     * @return array<string, mixed>
+     */
+    private function handleUpdateServiceStatus(array $arguments): array
+    {
+        $identifier = $this->requireId($arguments, ['service_id', 'code', 'id'], 'service_id');
+
+        return [
+            'service' => $this->crudService->formatService($this->crudService->updateServiceStatus($identifier, $arguments)),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     * @param  array<int, string>  $keys
+     */
+    private function requireId(array $arguments, array $keys, string $primaryLabel): int|string
+    {
+        foreach ($keys as $key) {
+            $val = $arguments[$key] ?? null;
+            if ($val !== null && trim((string) $val) !== '') {
+                return is_int($val) ? $val : trim((string) $val);
+            }
+        }
+
+        throw new \DomainException("Parameter {$primaryLabel} wajib diisi.");
     }
 }
